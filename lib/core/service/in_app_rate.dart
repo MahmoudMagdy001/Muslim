@@ -16,17 +16,36 @@ class RateAppHelper {
 
   static final InAppReview _inAppReview = InAppReview.instance;
 
+  /// Increments launch counter without showing any prompt.
+  static Future<void> recordLaunchOnly() async {
+    final prefs = await SharedPreferences.getInstance();
+    await _incrementLaunchCount(prefs);
+  }
+
+  /// Requests native In-App Review silently if eligible.
+  /// Never force-opens the Play Store on automatic launch checks.
+  /// Returns `true` if a review prompt was requested.
+  static Future<bool> tryRequestReviewIfEligible(BuildContext context) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!context.mounted) return false;
+    if (await _shouldRequestReview(prefs) && context.mounted) {
+      return _requestReviewSilently(prefs);
+    }
+    return false;
+  }
+
   /// 📱 استدعِها في أول شاشة من التطبيق
-  static Future<void> handleAppLaunch(BuildContext context) async {
+  static Future<bool> handleAppLaunch(BuildContext context) async {
     final prefs = await SharedPreferences.getInstance();
 
-    if (!context.mounted) return;
+    if (!context.mounted) return false;
 
     await _incrementLaunchCount(prefs);
 
     if (await _shouldRequestReview(prefs) && context.mounted) {
-      await _requestReview(context, prefs);
+      return _requestReviewSilently(prefs);
     }
+    return false;
   }
 
   static Future<void> _incrementLaunchCount(SharedPreferences prefs) async {
@@ -57,10 +76,7 @@ class RateAppHelper {
     return shouldRequest;
   }
 
-  static Future<void> _requestReview(
-    BuildContext context,
-    SharedPreferences prefs,
-  ) async {
+  static Future<bool> _requestReviewSilently(SharedPreferences prefs) async {
     try {
       final isAvailable = await _inAppReview.isAvailable();
       debugPrint('📱 In-app review available: $isAvailable');
@@ -68,13 +84,12 @@ class RateAppHelper {
       if (isAvailable) {
         await _inAppReview.requestReview();
         await _recordReviewRequest(prefs);
-      } else {
-        // ✅ fallback للـ Play Store
-        await _openPlayStore();
+        return true;
       }
+      return false;
     } on Exception catch (e) {
       debugPrint('❌ Error requesting review: $e');
-      await _openPlayStore();
+      return false;
     }
   }
 

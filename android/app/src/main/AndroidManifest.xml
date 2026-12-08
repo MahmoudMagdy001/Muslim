@@ -10,6 +10,7 @@
 
     <!-- ⏰ الإشعارات الدقيقة (Android 12+) -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
 
     <!-- 📍 الموقع -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
@@ -61,22 +62,6 @@
             </intent-filter>
         </activity>
 
-        <!-- Service: Awesome Notifications -->
-        <service
-            android:name="me.carda.awesome_notifications.notifications.services.NotificationService"
-            android:permission="android.permission.BIND_JOB_SERVICE"
-            android:exported="false" />
-
-        <receiver
-            android:name="me.carda.awesome_notifications.notifications.receivers.ActionReceiver"
-            android:exported="true" />
-        <receiver
-            android:name="me.carda.awesome_notifications.notifications.receivers.DismissedReceiver"
-            android:exported="true" />
-        <receiver
-            android:name="me.carda.awesome_notifications.notifications.receivers.NotificationReceiver"
-            android:exported="true" />
-
         <!-- Service: just_audio_background -->
         <service
             android:name="com.ryanheise.audioservice.AudioService"
@@ -102,14 +87,21 @@
             android:name="flutterEmbedding"
             android:value="2" />
 
-        <!-- 🔄 WorkManager: Auto-reschedule tasks after reboot (handled by library) -->
+        <!-- 🕌 Home Screen Prayer Times Widget -->
         <receiver
-            android:name="androidx.work.impl.utils.BootCompletedReceiver"
-            android:enabled="true"
-            android:exported="true">
+            android:name=".PrayerWidgetProvider"
+            android:exported="true"
+            android:label="@string/prayer_widget_name">
             <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.mahmoud.muslim.REFRESH_PRAYER_WIDGET" />
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.TIME_CHANGED" />
             </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/prayer_widget_info" />
         </receiver>
     </application>
 

@@ -6,11 +6,13 @@ import 'package:flutter/material.dart';
 import 'package:geocoding/geocoding.dart' as geo;
 import 'package:geolocator/geolocator.dart';
 import 'package:internet_state_manager/internet_state_manager.dart';
-import 'package:intl/intl.dart';
 import 'package:muslim/core/di/service_locator.dart';
 import 'package:muslim/core/service/location_service.dart';
 import 'package:muslim/core/utils/app_logger.dart';
 import 'package:muslim/features/prayer_times/domain/entities/local_prayer_times.dart';
+import 'package:muslim/features/prayer_times/domain/entities/prayer_calculation_settings.dart';
+import 'package:muslim/features/prayer_times/domain/services/prayer_calculator.dart';
+import 'package:muslim/features/prayer_times/presentation/helper/notification_constants.dart';
 import 'package:muslim/features/settings/data/services/settings_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -49,6 +51,7 @@ class PrayerTimesLocalDataSourceImpl implements PrayerTimesLocalDataSource {
   PrayerTimesLocalDataSourceImpl({
     SettingsService? settingsService,
     LocationService? locationService,
+    PrayerCalculator? calculator,
   }) : _settingsService = settingsService ??
             (getIt.isRegistered<SettingsService>()
                 ? getIt<SettingsService>()
@@ -56,10 +59,12 @@ class PrayerTimesLocalDataSourceImpl implements PrayerTimesLocalDataSource {
        _locationService = locationService ??
             (getIt.isRegistered<LocationService>()
                 ? getIt<LocationService>()
-                : LocationService());
+                : LocationService()),
+       _calculator = calculator ?? const PrayerCalculator();
 
   final SettingsService _settingsService;
   final LocationService _locationService;
+  final PrayerCalculator _calculator;
 
   static const String _latitudeKey = 'lat';
   static const String _longitudeKey = 'lng';
@@ -67,8 +72,6 @@ class PrayerTimesLocalDataSourceImpl implements PrayerTimesLocalDataSource {
   static const String _cityNameKey = 'city_name';
 
   static final Coordinates _cairoCoordinates = Coordinates(30.0444, 31.2357);
-
-  final DateFormat _timeFormatter = DateFormat.Hm();
 
   @override
   Future<dynamic> getPrayerTimes({
@@ -150,19 +153,7 @@ class PrayerTimesLocalDataSourceImpl implements PrayerTimesLocalDataSource {
 
     final hasInternet = await _hasInternetConnection();
 
-    // 1. If no internet: fetch from cache, else fallback to Cairo
-    if (!hasInternet) {
-      logInfo('📶 لا يوجد اتصال بالإنترنت — محاولة القراءة من الكاش...');
-      final cached = await _getCachedLocation(prefs, isArabic);
-      if (cached != null) {
-        logSuccess('📦 تم استرجاع مواقيت الصلاة والمدينة من الكاش: ${cached.cityName}');
-        return cached;
-      }
-      logWarning('⚠️ لا يوجد بيانات في الكاش ولا يوجد إنترنت — الرجوع للقاهرة');
-      return _getCairoLocation(isArabic);
-    }
-
-    // 2. If internet is available: resolve coordinates and await city name geocoding
+    // 1. Resolve coordinates (GPS works offline too when permission is granted)
     var targetCoords = coordinates;
 
     if (targetCoords == null && useLocation) {
@@ -178,13 +169,15 @@ class PrayerTimesLocalDataSourceImpl implements PrayerTimesLocalDataSource {
       }
     }
 
-    // If we have coordinates, resolve city name with geocoding
+    // 2. If we have coordinates, resolve city name (geocoding only when online)
     if (targetCoords != null) {
       String? cityName;
-      try {
-        cityName = await _geocodeCityName(targetCoords, isArabic);
-      } on Object catch (e) {
-        logWarning('فشل geocoding أثناء توفر الإنترنت: $e');
+      if (hasInternet) {
+        try {
+          cityName = await _geocodeCityName(targetCoords, isArabic);
+        } on Object catch (e) {
+          logWarning('فشل geocoding أثناء توفر الإنترنت: $e');
+        }
       }
 
       // If geocoding didn't return a city, retain previously cached city or localized fallback
@@ -195,17 +188,28 @@ class PrayerTimesLocalDataSourceImpl implements PrayerTimesLocalDataSource {
               ? cachedCity
               : (isArabic ? 'موقعي الحالي' : 'Current Location');
 
-      await _cacheCoordinates(prefs, targetCoords.latitude, targetCoords.longitude);
-      if (cityName != null && cityName.trim().isNotEmpty) {
-        await prefs.setString(_cityNameKey, cityName.trim());
-        await prefs.setString('${_cityNameKey}_${isArabic ? "ar" : "en"}', cityName.trim());
+      final previousCoords = await getCachedCoordinates();
+      if (previousCoords != null) {
+        final distanceKm = PrayerCalculator.distanceKm(
+          previousCoords,
+          targetCoords,
+        );
+        if (distanceKm >= NotificationConstants.travelThresholdKm) {
+          logInfo(
+            '✈️ تم رصد تغيير الموقع بمقدار ${distanceKm.toStringAsFixed(1)} كم — سيتم تحديث جدول الأذان تلقائيًا',
+          );
+        }
       }
+
+      await _cacheCoordinates(prefs, targetCoords.latitude, targetCoords.longitude);
+      await prefs.setString(_cityNameKey, effectiveCity);
+      await prefs.setString('${_cityNameKey}_${isArabic ? "ar" : "en"}', effectiveCity);
 
       logSuccess('🏙️ تم اعتماد إحداثيات وموقع الصلاة: $effectiveCity (${targetCoords.latitude}, ${targetCoords.longitude})');
       return _ResolvedLocation(coordinates: targetCoords, cityName: effectiveCity);
     }
 
-    // 3. If GPS or geocoding failed: fallback to cache, else Cairo
+    // 3. If GPS was unavailable or not permitted: fallback to cache, else Cairo
     final cached = await _getCachedLocation(prefs, isArabic);
     if (cached != null) {
       logInfo('📦 الرجوع إلى الكاش لعدم اكتمال بيانات الموقع الجديد: ${cached.cityName}');
@@ -213,7 +217,18 @@ class PrayerTimesLocalDataSourceImpl implements PrayerTimesLocalDataSource {
     }
 
     logWarning('⚠️ تعذر تحديد الموقع والكاش فارغ — الرجوع إلى القاهرة');
-    return _getCairoLocation(isArabic);
+    final cairo = _getCairoLocation(isArabic);
+    await _cacheCoordinates(
+      prefs,
+      cairo.coordinates.latitude,
+      cairo.coordinates.longitude,
+    );
+    await prefs.setString(_cityNameKey, cairo.cityName);
+    await prefs.setString(
+      '${_cityNameKey}_${isArabic ? "ar" : "en"}',
+      cairo.cityName,
+    );
+    return cairo;
   }
 
   Future<bool> _hasInternetConnection() async {
@@ -244,6 +259,7 @@ class PrayerTimesLocalDataSourceImpl implements PrayerTimesLocalDataSource {
 
       if (placemarks.isNotEmpty) {
         final place = placemarks.first;
+        await _suggestCalculationMethodIfUnset(place.isoCountryCode);
         final city = (place.locality?.isNotEmpty ?? false)
             ? place.locality
             : (place.subAdministrativeArea?.isNotEmpty ?? false)
@@ -298,132 +314,59 @@ class PrayerTimesLocalDataSourceImpl implements PrayerTimesLocalDataSource {
     return _calculatePrayerTimes(coordinates, date: date, cityName: city);
   }
 
+  Future<void> _suggestCalculationMethodIfUnset(String? isoCountryCode) async {
+    if (isoCountryCode == null || isoCountryCode.isEmpty) return;
+    try {
+      final userSet = await _settingsService.hasUserSetCalculationMethod();
+      if (userSet) return;
+      final suggested = CalculationMethodType.suggestForCountryCode(
+        isoCountryCode,
+      );
+      final current = await _settingsService.getPrayerCalculationSettings();
+      if (current.method != suggested) {
+        await _settingsService.savePrayerCalculationSettings(
+          current.copyWith(method: suggested),
+          markMethodAsUserSet: false,
+        );
+      }
+    } on Object catch (_) {}
+  }
+
   Future<LocalPrayerTimes> _calculatePrayerTimes(
     Coordinates coordinates, {
     DateTime? date,
     String? cityName,
   }) async {
-    final calculationParams = _getCalculationParameters();
+    final settings = await _settingsService.getPrayerCalculationSettings();
     final targetDate = date ?? DateTime.now();
-
-    final prayerTimes = PrayerTimes(
-      coordinates,
-      DateComponents.from(targetDate),
-      calculationParams,
-    );
-
-    final fajrLocal = prayerTimes.fajr.toLocal();
-    final sunriseLocal = prayerTimes.sunrise.toLocal();
-    final dhuhrLocal = prayerTimes.dhuhr.toLocal();
-    final asrLocal = prayerTimes.asr.toLocal();
-    final maghribLocal = prayerTimes.maghrib.toLocal();
-    final ishaLocal = prayerTimes.isha.toLocal();
-
-    return LocalPrayerTimes(
-      fajr: _formatTime(fajrLocal),
-      sunrise: _formatTime(sunriseLocal),
-      dhuhr: _formatTime(dhuhrLocal),
-      asr: _formatTime(asrLocal),
-      maghrib: _formatTime(maghribLocal),
-      isha: _formatTime(ishaLocal),
-      city: cityName ?? 'القاهرة',
-      date: targetDate,
-      fajrDateTime: fajrLocal,
-      sunriseDateTime: sunriseLocal,
-      dhuhrDateTime: dhuhrLocal,
-      asrDateTime: asrLocal,
-      maghribDateTime: maghribLocal,
-      ishaDateTime: ishaLocal,
-    );
+    return _calculator
+        .calculate(coordinates, targetDate, settings)
+        .toLocalPrayerTimes(cityName: cityName ?? 'القاهرة');
   }
 
   Future<List<LocalPrayerTimes>> _calculateMonthlyPrayerTimes(
     Coordinates coordinates, {
     String? cityName,
   }) async {
-    final calculationParams = _getCalculationParameters();
+    final settings = await _settingsService.getPrayerCalculationSettings();
     final now = DateTime.now();
-
-    final monthlyTimes = <LocalPrayerTimes>[];
     final daysInMonth = DateUtils.getDaysInMonth(now.year, now.month);
+    final effectiveCity = cityName ?? 'القاهرة';
 
-    for (var day = 1; day <= daysInMonth; day++) {
-      final date = DateTime(now.year, now.month, day);
-      final prayerTimes = PrayerTimes(
-        coordinates,
-        DateComponents.from(date),
-        calculationParams,
-      );
-
-      final fajrLocal = prayerTimes.fajr.toLocal();
-      final sunriseLocal = prayerTimes.sunrise.toLocal();
-      final dhuhrLocal = prayerTimes.dhuhr.toLocal();
-      final asrLocal = prayerTimes.asr.toLocal();
-      final maghribLocal = prayerTimes.maghrib.toLocal();
-      final ishaLocal = prayerTimes.isha.toLocal();
-
-      monthlyTimes.add(
-        LocalPrayerTimes(
-          fajr: _formatTime(fajrLocal),
-          sunrise: _formatTime(sunriseLocal),
-          dhuhr: _formatTime(dhuhrLocal),
-          asr: _formatTime(asrLocal),
-          maghrib: _formatTime(maghribLocal),
-          isha: _formatTime(ishaLocal),
-          city: cityName ?? 'القاهرة',
-          date: date,
-          fajrDateTime: fajrLocal,
-          sunriseDateTime: sunriseLocal,
-          dhuhrDateTime: dhuhrLocal,
-          asrDateTime: asrLocal,
-          maghribDateTime: maghribLocal,
-          ishaDateTime: ishaLocal,
-        ),
-      );
-    }
-
-    return monthlyTimes;
+    return List.generate(daysInMonth, (index) {
+      final date = DateTime(now.year, now.month, index + 1);
+      return _calculator
+          .calculate(coordinates, date, settings)
+          .toLocalPrayerTimes(cityName: effectiveCity);
+    });
   }
 
-  CalculationParameters _getCalculationParameters() =>
-      CalculationMethod.egyptian.getParameters()..madhab = Madhab.shafi;
-
-  String _formatTime(DateTime dateTime) =>
-      _timeFormatter.format(dateTime.toLocal());
-
-  Future<LocalPrayerTimes> _getDefaultPrayerTimes({bool isArabic = true}) async {
-    final calculationParams = _getCalculationParameters();
-    final now = DateTime.now();
-    final prayerTimes = PrayerTimes(
-      _cairoCoordinates,
-      DateComponents.from(now),
-      calculationParams,
-    );
-
-    final fajrLocal = prayerTimes.fajr.toLocal();
-    final sunriseLocal = prayerTimes.sunrise.toLocal();
-    final dhuhrLocal = prayerTimes.dhuhr.toLocal();
-    final asrLocal = prayerTimes.asr.toLocal();
-    final maghribLocal = prayerTimes.maghrib.toLocal();
-    final ishaLocal = prayerTimes.isha.toLocal();
-
-    return LocalPrayerTimes(
-      fajr: _formatTime(fajrLocal),
-      sunrise: _formatTime(sunriseLocal),
-      dhuhr: _formatTime(dhuhrLocal),
-      asr: _formatTime(asrLocal),
-      maghrib: _formatTime(maghribLocal),
-      isha: _formatTime(ishaLocal),
-      city: isArabic ? 'القاهرة' : 'Cairo',
-      date: now,
-      fajrDateTime: fajrLocal,
-      sunriseDateTime: sunriseLocal,
-      dhuhrDateTime: dhuhrLocal,
-      asrDateTime: asrLocal,
-      maghribDateTime: maghribLocal,
-      ishaDateTime: ishaLocal,
-    );
-  }
+  Future<LocalPrayerTimes> _getDefaultPrayerTimes({bool isArabic = true}) =>
+      _calculatePrayerTimes(
+        _cairoCoordinates,
+        date: DateTime.now(),
+        cityName: isArabic ? 'القاهرة' : 'Cairo',
+      );
 
   @override
   Future<Coordinates?> getCachedCoordinates() async {

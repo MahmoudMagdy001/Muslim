@@ -4,7 +4,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:muslim/core/di/service_locator.dart';
 import 'package:muslim/core/utils/extensions.dart';
-import 'package:muslim/core/utils/overmark_helper.dart';
 import 'package:muslim/core/widgets/custom_loading_indicator.dart';
 import 'package:muslim/features/azkar/presentation/bloc/azkar_bloc.dart';
 import 'package:muslim/features/azkar/presentation/views/widgets/azkar_category_card.dart';
@@ -21,16 +20,6 @@ class AzkarView extends StatefulWidget {
 
 class _AzkarViewState extends State<AzkarView> {
   @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        unawaited(AppTourHelper.showAzkarTour(context));
-      }
-    });
-  }
-
-  @override
   Widget build(BuildContext context) => BlocProvider(
     create: (context) {
       final bloc = getIt<AzkarBloc>();
@@ -40,18 +29,8 @@ class _AzkarViewState extends State<AzkarView> {
     child: Scaffold(
       appBar: widget.showAppBar
           ? AppBar(
-              key: AppTourKeys.azkarTitleKey,
               title: Text(context.l10n.azkar),
               centerTitle: true,
-              actions: [
-                IconButton(
-                  onPressed: () => unawaited(
-                    AppTourHelper.showAzkarTour(context, force: true),
-                  ),
-                  icon: const Icon(Icons.explore_outlined),
-                  tooltip: context.l10n.tourAzkarTitle,
-                ),
-              ],
             )
           : null,
       body: BlocSelector<AzkarBloc, AzkarState, AzkarState>(

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:awesome_notifications/awesome_notifications.dart';
+import 'package:awesome_notifications_schedules/awesome_notifications_schedules.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:muslim/core/service/permissions_sevice.dart';
@@ -323,7 +324,7 @@ class QuranNotificationService {
 
   Future<void> cancelAllNotifications() async {
     try {
-      await AwesomeNotifications().cancelSchedulesByChannelKey(_channelKey);
+      await AwesomeNotificationsSchedules().cancelSchedulesByChannelKey(_channelKey);
       debugPrint('تم إلغاء جميع إشعارات القرآن');
     } on Object catch (e, stackTrace) {
       debugPrint('⚠️ حدث خطأ أثناء إلغاء إشعارات القرآن: $e');
@@ -342,7 +343,7 @@ class QuranNotificationService {
   }
 
   Future<void> _clearExistingSchedules() async {
-    await AwesomeNotifications().cancelSchedulesByChannelKey(_channelKey);
+    await AwesomeNotificationsSchedules().cancelSchedulesByChannelKey(_channelKey);
   }
 
   Future<void> _createHourlyReminder() async {
@@ -364,10 +365,12 @@ class QuranNotificationService {
         body: 'Time to read Quran',
         color: NotificationConstants.quranChannelColor,
       ),
-      schedule: NotificationAndroidCrontab.hourly(
-        referenceDateTime: firstNotification,
-        allowWhileIdle: true,
-      ),
+      extensions: [
+        NotificationAndroidCrontab.hourly(
+          referenceDateTime: firstNotification,
+          allowWhileIdle: true,
+        ),
+      ],
     );
   }
 }

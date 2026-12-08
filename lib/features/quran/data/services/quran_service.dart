@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:audio_service/audio_service.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:just_audio_background/just_audio_background.dart';
+import 'package:muslim/features/quran/domain/entities/quran_range.dart';
 import 'package:muslim/features/settings/data/constants/reciters_name_arabic.dart';
 import 'package:quran/quran.dart' as quran;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -30,16 +31,36 @@ class QuranService {
 
   int? _currentSurah;
   String? _currentReciter;
+  QuranRange? _currentRange;
 
-  /// Maps playlist index → (surah, ayah) for range-based playlists
+  QuranRange? get currentRange => _currentRange;
+  String? get currentRangeKey => _currentRange?.key;
+
+  /// Maps playlist index → (surah, ayah) for the active playlist
   List<({int surah, int ayah})> _rangeAyahMap = [];
 
-  /// Returns the (surah, ayah) at a given playlist index, if a range playlist is active
+  /// Returns the (surah, ayah) at a given playlist index
   ({int surah, int ayah})? getAyahAtIndex(int index) {
     if (index >= 0 && index < _rangeAyahMap.length) {
       return _rangeAyahMap[index];
     }
     return null;
+  }
+
+  /// Returns the currently active `(surah, ayah)` in the audio player, if any.
+  ({int surah, int ayah})? get currentAyahEntry {
+    final idx = _audioPlayer.currentIndex;
+    if (idx == null) return null;
+    return getAyahAtIndex(idx);
+  }
+
+  /// Finds the playlist index of `(surah, ayah)` in the active range, or `-1`.
+  int indexOfAyah(int surah, int ayah) {
+    for (var i = 0; i < _rangeAyahMap.length; i++) {
+      final entry = _rangeAyahMap[i];
+      if (entry.surah == surah && entry.ayah == ayah) return i;
+    }
+    return -1;
   }
 
   bool get isQuranPlaying {
@@ -75,82 +96,35 @@ class QuranService {
   Future<void> prepareSurahPlaylist({
     required int surahNumber,
     required String reciter,
+  }) => prepareRangePlaylist(
+    range: QuranRange.surah(surahNumber),
+    reciter: reciter,
+  );
+
+  /// تحضير قائمة تشغيل دقيقة بالآية لأي مدى (سورة، حزب، جزء، أو المصحف)
+  Future<void> prepareRangePlaylist({
+    required QuranRange range,
+    required String reciter,
   }) async {
-    if (_isSameAsCurrent(surahNumber, reciter) &&
-        _audioPlayer.audioSource != null) {
+    if (_isSameRangeAsCurrent(range, reciter) &&
+        _audioPlayer.audioSource != null &&
+        _rangeAyahMap.isNotEmpty) {
       return;
     }
 
-    _currentSurah = surahNumber;
-    _currentReciter = reciter;
-    _rangeAyahMap = []; // Clear range map for single-surah mode
-
-    final playlist = _buildPlaylist(surahNumber, reciter);
-
-    try {
-      await _audioPlayer.stop();
-      await _audioPlayer.setAudioSources(playlist);
-    } on Object catch (_) {
-      // Safe fallback when offline or host cannot be resolved
-    }
-
-    await _indexSubscription?.cancel();
-    _indexSubscription = _audioPlayer.currentIndexStream.listen(
-      (index) async {
-        if (index != null) {
-          final prefs = await SharedPreferences.getInstance();
-          await prefs.setInt('lastSurah', surahNumber);
-          await prefs.setInt('lastVerse', index + 1);
-          await prefs.setString('lastReciter', reciter);
-
-          _lastPlayedController.add({
-            'surah': surahNumber,
-            'verse': index + 1,
-            'reciter': reciter,
-          });
-        }
-      },
-      onError: (_) {},
-    );
-  }
-
-  /// تحضير قائمة تشغيل لنطاق صفحات (للأحزاب والأجزاء)
-  Future<void> prepareRangePlaylist({
-    required int fromPage,
-    required int toPage,
-    required String reciter,
-  }) async {
+    _currentRange = range;
     _currentReciter = reciter;
 
-    // Build the ayah map and playlist from page range
-    final ayahMap = <({int surah, int ayah})>[];
-    final audioSources = <AudioSource>[];
-    final seen = <String>{}; // Avoid duplicates across page boundaries
-
-    for (var page = fromPage; page <= toPage; page++) {
-      final pageData = quran.getPageData(page);
-      for (final data in pageData) {
-        final rowData = data as Map<String, dynamic>;
-        final surah = rowData['surah'] as int;
-        final start = rowData['start'] as int;
-        final end = rowData['end'] as int;
-
-        for (var ayah = start; ayah <= end; ayah++) {
-          final key = '${surah}_$ayah';
-          if (seen.contains(key)) continue;
-          seen.add(key);
-
-          ayahMap.add((surah: surah, ayah: ayah));
-          audioSources.add(
-            _createAudioSourceForVerse(
-              surahNumber: surah,
-              verseNumber: ayah,
-              reciter: reciter,
-            ),
-          );
-        }
-      }
-    }
+    final ayahMap = range.expandAyahs();
+    final audioSources = ayahMap
+        .map(
+          (entry) => _createAudioSourceForVerse(
+            surahNumber: entry.surah,
+            verseNumber: entry.ayah,
+            reciter: reciter,
+          ),
+        )
+        .toList();
 
     _rangeAyahMap = ayahMap;
     if (ayahMap.isNotEmpty) {
@@ -250,28 +224,17 @@ class QuranService {
     unawaited(_indexSubscription?.cancel());
     _currentSurah = null;
     _currentReciter = null;
+    _currentRange = null;
+    _rangeAyahMap = [];
   }
 
   // ------------------ Internal Helpers ------------------ //
 
-  bool _isSameAsCurrent(int surah, String reciter) {
+  bool _isSameRangeAsCurrent(QuranRange range, String reciter) {
     final hasQuranMetadata = _getMetadataFromPlayer('surah') != null;
-    return _currentSurah == surah &&
+    return _currentRange?.key == range.key &&
         _currentReciter == reciter &&
         hasQuranMetadata;
-  }
-
-  /// يبني قائمة التشغيل لكل آيات السورة
-  List<AudioSource> _buildPlaylist(int surahNumber, String reciter) {
-    final ayahCount = quran.getVerseCount(surahNumber);
-    return List.generate(
-      ayahCount,
-      (index) => _createAudioSourceForVerse(
-        surahNumber: surahNumber,
-        verseNumber: index + 1,
-        reciter: reciter,
-      ),
-    );
   }
 
   /// يبني مصدر الصوت لكل آية مع بياناتها

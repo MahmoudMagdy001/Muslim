@@ -16,11 +16,14 @@ abstract class ReciterState with _$ReciterState {
 
 // Bloc class
 class ReciterBloc extends SafeBloc<ReciterEvent, ReciterState> {
-  ReciterBloc() : super(const ReciterState(selectedReciter: _defaultReciter)) {
+  ReciterBloc([String? initialReciter])
+    : super(ReciterState(selectedReciter: initialReciter ?? _defaultReciter)) {
     on<ReciterInitialize>(_onInitialize);
     on<ReciterSaveReciter>(_onSaveReciter);
 
-    add(const ReciterEvent.initialize());
+    if (initialReciter == null) {
+      add(const ReciterEvent.initialize());
+    }
   }
 
   static const String _defaultReciter = 'ar.alafasy';

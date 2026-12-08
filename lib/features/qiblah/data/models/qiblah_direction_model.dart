@@ -1,4 +1,3 @@
-import 'package:flutter_qiblah/flutter_qiblah.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 
 import 'package:muslim/features/qiblah/domain/entities/qiblah_direction_entity.dart';
@@ -14,13 +13,6 @@ abstract class QiblahDirectionModel with _$QiblahDirectionModel {
     required double direction,
     required double offset,
   }) = _QiblahDirectionModel;
-
-  factory QiblahDirectionModel.fromFlutterQiblah(QiblahDirection data) =>
-      QiblahDirectionModel(
-        qiblah: data.qiblah,
-        direction: data.direction,
-        offset: data.offset,
-      );
 
   QiblahDirectionEntity toEntity() => QiblahDirectionEntity(
     qiblah: qiblah,

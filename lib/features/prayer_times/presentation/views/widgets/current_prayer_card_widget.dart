@@ -1,13 +1,18 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:muslim/core/bootstrap/app_bootstrap.dart';
 import 'package:muslim/core/utils/extensions.dart';
 import 'package:muslim/core/utils/format_helper.dart';
 import 'package:muslim/core/utils/responsive_helper.dart';
 import 'package:muslim/features/prayer_times/domain/entities/prayer_type.dart';
+import 'package:muslim/features/prayer_times/domain/services/azan_health_checker.dart';
 import 'package:muslim/features/prayer_times/presentation/bloc/prayer_times_bloc.dart';
 import 'package:muslim/features/prayer_times/presentation/helper/prayer_consts.dart';
 import 'package:muslim/features/prayer_times/presentation/helper/time_left_format.dart';
+import 'package:muslim/features/prayer_times/presentation/views/azan_health_view.dart';
 import 'package:muslim/l10n/app_localizations.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 
@@ -151,6 +156,7 @@ class CurrentPrayerCard extends StatelessWidget {
                             ),
                           ),
                         ),
+                        if (!isLoading) _AzanHealthBanner(isArabic: isArabic),
                       ],
                     ),
                   ),
@@ -386,4 +392,105 @@ class _PrayerProgressArc extends StatelessWidget {
           );
         },
       );
+}
+
+class _AzanHealthBanner extends StatefulWidget {
+  const _AzanHealthBanner({required this.isArabic});
+
+  final bool isArabic;
+
+  @override
+  State<_AzanHealthBanner> createState() => _AzanHealthBannerState();
+}
+
+class _AzanHealthBannerState extends State<_AzanHealthBanner>
+    with WidgetsBindingObserver {
+  bool _hasIssues = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    unawaited(_checkAfterStartup());
+  }
+
+  Future<void> _checkAfterStartup() async {
+    await AppBootstrap.phase2Completed;
+    if (mounted) {
+      await _check();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_check());
+    }
+  }
+
+  Future<void> _check() async {
+    try {
+      final report = await AzanHealthChecker().check();
+      if (mounted && report.hasCriticalIssues != _hasIssues) {
+        setState(() => _hasIssues = report.hasCriticalIssues);
+      }
+    } on Object catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_hasIssues) return const SizedBox.shrink();
+    return Padding(
+      padding: EdgeInsets.fromLTRB(12.toW, 0, 12.toW, 12.toH),
+      child: Material(
+        color: Colors.amber.shade700.withValues(alpha: 0.92),
+        borderRadius: BorderRadius.circular(12.toR),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12.toR),
+          onTap: () async {
+            await Navigator.of(context).push<void>(
+              MaterialPageRoute<void>(builder: (_) => const AzanHealthView()),
+            );
+            await _check();
+          },
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: 12.toW, vertical: 8.toH),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.warning_amber_rounded,
+                  color: Colors.white,
+                  size: 18,
+                ),
+                SizedBox(width: 8.toW),
+                Expanded(
+                  child: Text(
+                    widget.isArabic
+                        ? 'الأذان قد يتأخر أو يتوقف — اضغط للإصلاح'
+                        : 'Azan may be delayed — tap to fix',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  color: Colors.white,
+                  size: 18,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

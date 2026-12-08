@@ -1,9 +1,10 @@
 import 'dart:math';
 
 import 'package:awesome_notifications/awesome_notifications.dart';
-import 'package:muslim/core/service/periodic_reminder_channel_factory.dart';
+import 'package:awesome_notifications_schedules/awesome_notifications_schedules.dart';
 import 'package:muslim/core/service/periodic_reminder_constants.dart';
 import 'package:muslim/core/utils/app_logger.dart';
+import 'package:workmanager/workmanager.dart';
 
 /// Service for managing periodic Islamic reminder notifications.
 /// Uses native scheduling (NotificationAndroidCrontab) for battery efficiency.
@@ -23,12 +24,6 @@ class PeriodicReminderService {
       // Cancel any existing periodic reminders first
       await cancelReminder();
 
-      // Ensure notification channel is initialized before creating notification
-      await AwesomeNotifications().initialize(
-        PeriodicReminderConstants.notificationIcon,
-        [createPeriodicReminderChannel()],
-      );
-
       final now = DateTime.now();
       final firstNotificationTime = now.add(Duration(minutes: intervalMinutes));
 
@@ -44,12 +39,25 @@ class PeriodicReminderService {
           category: NotificationCategory.Reminder,
           color: PeriodicReminderConstants.reminderChannelColor,
         ),
-        schedule: NotificationInterval(
-          interval: Duration(minutes: intervalMinutes),
-          allowWhileIdle: true,
-          timeZone: await AwesomeNotifications().getLocalTimeZoneIdentifier(),
-        ),
+        extensions: [
+          NotificationInterval(
+            interval: Duration(minutes: intervalMinutes),
+            repeats: true,
+            allowWhileIdle: true,
+            timeZone: await AwesomeNotifications().getLocalTimeZoneIdentifier(),
+          ),
+        ],
       );
+
+      try {
+        await Workmanager().registerPeriodicTask(
+          PeriodicReminderConstants.workManagerUniqueId,
+          PeriodicReminderConstants.workManagerTaskName,
+          frequency: const Duration(minutes: 15),
+          initialDelay: const Duration(minutes: 15),
+          existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
+        );
+      } on Object catch (_) {}
 
       logSuccess(
         '✅ Periodic reminder scheduled: every $intervalMinutes minutes starting at $firstNotificationTime',
@@ -63,10 +71,15 @@ class PeriodicReminderService {
   /// Cancels the periodic reminder notification schedule.
   Future<void> cancelReminder() async {
     try {
-      // Cancel notification schedule
-      await AwesomeNotifications().cancelSchedule(
+      // Cancel notification schedule and background worker
+      await AwesomeNotificationsSchedules().cancelSchedule(
         PeriodicReminderConstants.periodicReminderNotificationId,
       );
+      try {
+        await Workmanager().cancelByUniqueName(
+          PeriodicReminderConstants.workManagerUniqueId,
+        );
+      } on Object catch (_) {}
       logInfo('🗑️ Periodic reminder cancelled');
     } on Object catch (e, stackTrace) {
       logError('⚠️ Error cancelling periodic reminder', e, stackTrace);
@@ -82,7 +95,7 @@ class PeriodicReminderService {
   /// Checks if the periodic reminder is currently scheduled.
   Future<bool> isReminderScheduled() async {
     try {
-      final schedules = await AwesomeNotifications()
+      final schedules = await AwesomeNotificationsSchedules()
           .listScheduledNotifications();
       return schedules.any(
         (schedule) =>
@@ -107,7 +120,7 @@ class PeriodicReminderService {
   /// Returns null if not scheduled.
   Future<DateTime?> getNextScheduledTime() async {
     try {
-      final schedules = await AwesomeNotifications()
+      final schedules = await AwesomeNotificationsSchedules()
           .listScheduledNotifications();
       for (final schedule in schedules) {
         if (schedule.content?.id ==

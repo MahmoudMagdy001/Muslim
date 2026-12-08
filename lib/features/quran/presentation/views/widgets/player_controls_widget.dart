@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:muslim/core/utils/extensions.dart';
 import 'package:muslim/core/utils/format_helper.dart';
+import 'package:muslim/features/quran/domain/entities/quran_range.dart';
 import 'package:muslim/features/quran/presentation/bloc/quran_player/quran_player_bloc.dart';
 import 'package:muslim/features/quran/presentation/bloc/quran_player/quran_player_state.dart';
 import 'package:quran/quran.dart' as quran;
@@ -18,7 +19,8 @@ class PlayerControlsWidget extends StatelessWidget {
         buildWhen: (previous, current) =>
             previous.isPlaying != current.isPlaying ||
             previous.currentAyah != current.currentAyah ||
-            previous.currentSurah != current.currentSurah,
+            previous.currentSurah != current.currentSurah ||
+            previous.activeRange != current.activeRange,
         builder: (context, state) {
           final isPlaying = state.isPlaying;
           final colors = context.colors;
@@ -67,6 +69,7 @@ class PlayerControlsWidget extends StatelessWidget {
                   _PlayerHeaderInfo(
                     surah: state.currentSurah!,
                     ayah: state.currentAyah!,
+                    activeRange: state.activeRange,
                   ),
                 if (isPlaying) const _PlayerSlider(),
                 _PlayerButtons(isPlaying: isPlaying),
@@ -81,10 +84,12 @@ class _PlayerHeaderInfo extends StatelessWidget {
   const _PlayerHeaderInfo({
     required this.surah,
     required this.ayah,
+    this.activeRange,
   });
 
   final int surah;
   final int ayah;
+  final QuranRange? activeRange;
 
   @override
   Widget build(BuildContext context) {
@@ -93,6 +98,14 @@ class _PlayerHeaderInfo extends StatelessWidget {
     final ayahText = isArabic
         ? 'آية ${convertToArabicNumbers(ayah.toString())}'
         : 'Verse $ayah';
+    final scopePrefix = switch (activeRange?.type) {
+      QuranRangeType.juz when activeRange?.number != null =>
+        '${context.l10n.juzNumberLabel(activeRange!.number!)} • ',
+      QuranRangeType.hizb when activeRange?.number != null =>
+        '${context.l10n.hizbNumberLabel(activeRange!.number!)} • ',
+      _ => '',
+    };
+    final surahLabel = isArabic ? 'سورة $surahName' : surahName;
 
     return Padding(
       padding: EdgeInsets.only(top: 4.h, bottom: 2.h),
@@ -105,12 +118,16 @@ class _PlayerHeaderInfo extends StatelessWidget {
             color: const Color(0xFFFFD54F),
           ),
           SizedBox(width: 6.w),
-          Text(
-            'سورة $surahName • $ayahText',
-            style: context.typography.caption.copyWith(
-              color: Colors.white,
-              fontWeight: FontWeight.bold,
-              fontSize: 11.5.sp,
+          Flexible(
+            child: Text(
+              '$scopePrefix$surahLabel • $ayahText',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.typography.caption.copyWith(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+                fontSize: 11.5.sp,
+              ),
             ),
           ),
         ],

@@ -5,7 +5,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:muslim/core/di/service_locator.dart';
 import 'package:muslim/core/utils/extensions.dart';
-import 'package:muslim/core/utils/overmark_helper.dart';
 import 'package:muslim/features/layout/presentation/views/tabs/dhikr_tab_view.dart';
 import 'package:muslim/features/layout/presentation/views/tabs/home_tab_view.dart';
 import 'package:muslim/features/layout/presentation/views/tabs/tools_tab_view.dart';
@@ -23,12 +22,15 @@ class LayoutView extends StatefulWidget {
 class _LayoutViewState extends State<LayoutView> {
   int _currentIndex = 0;
 
+  /// Only mount HomeTabView on cold start; lazily mount other tabs on first visit
+  /// to eliminate cold-start jank and premature tab tours/I/O.
+  final Set<int> _activatedTabs = {0};
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
-        unawaited(AppTourHelper.showHomeTour(context));
         unawaited(getIt<LastPlayedBloc>().initialize());
       }
     });
@@ -42,9 +44,18 @@ class _LayoutViewState extends State<LayoutView> {
 
     final tabs = <Widget>[
       const HomeTabView(),
-      SurahsListView(selectedReciter: reciter),
-      const DhikrTabView(),
-      const ToolsTabView(),
+      if (_activatedTabs.contains(1))
+        SurahsListView(selectedReciter: reciter)
+      else
+        const SizedBox.shrink(),
+      if (_activatedTabs.contains(2))
+        const DhikrTabView()
+      else
+        const SizedBox.shrink(),
+      if (_activatedTabs.contains(3))
+        const ToolsTabView()
+      else
+        const SizedBox.shrink(),
     ];
 
     return BlocProvider.value(
@@ -99,7 +110,10 @@ class _LayoutViewState extends State<LayoutView> {
             selectedIndex: _currentIndex,
             onDestinationSelected: (index) {
               if (_currentIndex != index) {
-                setState(() => _currentIndex = index);
+                setState(() {
+                  _activatedTabs.add(index);
+                  _currentIndex = index;
+                });
               }
             },
             backgroundColor: colors.surface,

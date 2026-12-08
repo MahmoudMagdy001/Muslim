@@ -15,7 +15,7 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$QuranPlayerState {
 
- Duration get currentPosition; Duration get totalDuration; bool get isPlaying; int? get currentAyah; int? get currentSurah;
+ Duration get currentPosition; Duration get totalDuration; bool get isPlaying; int? get currentAyah; int? get currentSurah; QuranRange? get activeRange;
 /// Create a copy of QuranPlayerState
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -27,20 +27,20 @@ $QuranPlayerStateCopyWith<QuranPlayerState> get copyWith => _$QuranPlayerStateCo
 @override
 bool operator ==(Object other) {
   final _this = this as QuranPlayerState;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is QuranPlayerState&&(identical(other.currentPosition, _this.currentPosition) || other.currentPosition == _this.currentPosition)&&(identical(other.totalDuration, _this.totalDuration) || other.totalDuration == _this.totalDuration)&&(identical(other.isPlaying, _this.isPlaying) || other.isPlaying == _this.isPlaying)&&(identical(other.currentAyah, _this.currentAyah) || other.currentAyah == _this.currentAyah)&&(identical(other.currentSurah, _this.currentSurah) || other.currentSurah == _this.currentSurah));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is QuranPlayerState&&(identical(other.currentPosition, _this.currentPosition) || other.currentPosition == _this.currentPosition)&&(identical(other.totalDuration, _this.totalDuration) || other.totalDuration == _this.totalDuration)&&(identical(other.isPlaying, _this.isPlaying) || other.isPlaying == _this.isPlaying)&&(identical(other.currentAyah, _this.currentAyah) || other.currentAyah == _this.currentAyah)&&(identical(other.currentSurah, _this.currentSurah) || other.currentSurah == _this.currentSurah)&&(identical(other.activeRange, _this.activeRange) || other.activeRange == _this.activeRange));
 }
 
 
 @override
 int get hashCode {
   final _this = this as QuranPlayerState;
-  return Object.hash(runtimeType,_this.currentPosition,_this.totalDuration,_this.isPlaying,_this.currentAyah,_this.currentSurah);
+  return Object.hash(runtimeType,_this.currentPosition,_this.totalDuration,_this.isPlaying,_this.currentAyah,_this.currentSurah,_this.activeRange);
 }
 
 @override
 String toString() {
   final _this = this as QuranPlayerState;
-  return 'QuranPlayerState(currentPosition: ${_this.currentPosition}, totalDuration: ${_this.totalDuration}, isPlaying: ${_this.isPlaying}, currentAyah: ${_this.currentAyah}, currentSurah: ${_this.currentSurah})';
+  return 'QuranPlayerState(currentPosition: ${_this.currentPosition}, totalDuration: ${_this.totalDuration}, isPlaying: ${_this.isPlaying}, currentAyah: ${_this.currentAyah}, currentSurah: ${_this.currentSurah}, activeRange: ${_this.activeRange})';
 }
 
 
@@ -51,7 +51,7 @@ abstract mixin class $QuranPlayerStateCopyWith<$Res>  {
   factory $QuranPlayerStateCopyWith(QuranPlayerState value, $Res Function(QuranPlayerState) _then) = _$QuranPlayerStateCopyWithImpl;
 @useResult
 $Res call({
- Duration currentPosition, Duration totalDuration, bool isPlaying, int? currentAyah, int? currentSurah
+ Duration currentPosition, Duration totalDuration, bool isPlaying, int? currentAyah, int? currentSurah, QuranRange? activeRange
 });
 
 
@@ -68,14 +68,15 @@ class _$QuranPlayerStateCopyWithImpl<$Res>
 
 /// Create a copy of QuranPlayerState
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? currentPosition = null,Object? totalDuration = null,Object? isPlaying = null,Object? currentAyah = freezed,Object? currentSurah = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? currentPosition = null,Object? totalDuration = null,Object? isPlaying = null,Object? currentAyah = freezed,Object? currentSurah = freezed,Object? activeRange = freezed,}) {
   return _then(QuranPlayerState(
 currentPosition: null == currentPosition ? _self.currentPosition : currentPosition // ignore: cast_nullable_to_non_nullable
 as Duration,totalDuration: null == totalDuration ? _self.totalDuration : totalDuration // ignore: cast_nullable_to_non_nullable
 as Duration,isPlaying: null == isPlaying ? _self.isPlaying : isPlaying // ignore: cast_nullable_to_non_nullable
 as bool,currentAyah: freezed == currentAyah ? _self.currentAyah : currentAyah // ignore: cast_nullable_to_non_nullable
 as int?,currentSurah: freezed == currentSurah ? _self.currentSurah : currentSurah // ignore: cast_nullable_to_non_nullable
-as int?,
+as int?,activeRange: freezed == activeRange ? _self.activeRange : activeRange // ignore: cast_nullable_to_non_nullable
+as QuranRange?,
   ));
 }
 
@@ -160,10 +161,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( Duration currentPosition,  Duration totalDuration,  bool isPlaying,  int? currentAyah,  int? currentSurah)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( Duration currentPosition,  Duration totalDuration,  bool isPlaying,  int? currentAyah,  int? currentSurah,  QuranRange? activeRange)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _QuranPlayerState() when $default != null:
-return $default(_that.currentPosition,_that.totalDuration,_that.isPlaying,_that.currentAyah,_that.currentSurah);case _:
+return $default(_that.currentPosition,_that.totalDuration,_that.isPlaying,_that.currentAyah,_that.currentSurah,_that.activeRange);case _:
   return orElse();
 
 }
@@ -181,10 +182,10 @@ return $default(_that.currentPosition,_that.totalDuration,_that.isPlaying,_that.
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( Duration currentPosition,  Duration totalDuration,  bool isPlaying,  int? currentAyah,  int? currentSurah)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( Duration currentPosition,  Duration totalDuration,  bool isPlaying,  int? currentAyah,  int? currentSurah,  QuranRange? activeRange)  $default,) {final _that = this;
 switch (_that) {
 case _QuranPlayerState():
-return $default(_that.currentPosition,_that.totalDuration,_that.isPlaying,_that.currentAyah,_that.currentSurah);case _:
+return $default(_that.currentPosition,_that.totalDuration,_that.isPlaying,_that.currentAyah,_that.currentSurah,_that.activeRange);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -201,10 +202,10 @@ return $default(_that.currentPosition,_that.totalDuration,_that.isPlaying,_that.
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( Duration currentPosition,  Duration totalDuration,  bool isPlaying,  int? currentAyah,  int? currentSurah)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( Duration currentPosition,  Duration totalDuration,  bool isPlaying,  int? currentAyah,  int? currentSurah,  QuranRange? activeRange)?  $default,) {final _that = this;
 switch (_that) {
 case _QuranPlayerState() when $default != null:
-return $default(_that.currentPosition,_that.totalDuration,_that.isPlaying,_that.currentAyah,_that.currentSurah);case _:
+return $default(_that.currentPosition,_that.totalDuration,_that.isPlaying,_that.currentAyah,_that.currentSurah,_that.activeRange);case _:
   return null;
 
 }
@@ -216,7 +217,7 @@ return $default(_that.currentPosition,_that.totalDuration,_that.isPlaying,_that.
 
 
 class _QuranPlayerState implements QuranPlayerState {
-  const _QuranPlayerState({this.currentPosition = Duration.zero, this.totalDuration = Duration.zero, this.isPlaying = false, this.currentAyah, this.currentSurah});
+  const _QuranPlayerState({this.currentPosition = Duration.zero, this.totalDuration = Duration.zero, this.isPlaying = false, this.currentAyah, this.currentSurah, this.activeRange});
   
 
 @override@JsonKey() final  Duration currentPosition;
@@ -224,6 +225,7 @@ class _QuranPlayerState implements QuranPlayerState {
 @override@JsonKey() final  bool isPlaying;
 @override final  int? currentAyah;
 @override final  int? currentSurah;
+@override final  QuranRange? activeRange;
 
 /// Create a copy of QuranPlayerState
 /// with the given fields replaced by the non-null parameter values.
@@ -235,18 +237,18 @@ _$QuranPlayerStateCopyWith<_QuranPlayerState> get copyWith => __$QuranPlayerStat
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _QuranPlayerState&&(identical(other.currentPosition, currentPosition) || other.currentPosition == currentPosition)&&(identical(other.totalDuration, totalDuration) || other.totalDuration == totalDuration)&&(identical(other.isPlaying, isPlaying) || other.isPlaying == isPlaying)&&(identical(other.currentAyah, currentAyah) || other.currentAyah == currentAyah)&&(identical(other.currentSurah, currentSurah) || other.currentSurah == currentSurah));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _QuranPlayerState&&(identical(other.currentPosition, currentPosition) || other.currentPosition == currentPosition)&&(identical(other.totalDuration, totalDuration) || other.totalDuration == totalDuration)&&(identical(other.isPlaying, isPlaying) || other.isPlaying == isPlaying)&&(identical(other.currentAyah, currentAyah) || other.currentAyah == currentAyah)&&(identical(other.currentSurah, currentSurah) || other.currentSurah == currentSurah)&&(identical(other.activeRange, activeRange) || other.activeRange == activeRange));
 }
 
 
 @override
 int get hashCode {
-    return Object.hash(runtimeType,currentPosition,totalDuration,isPlaying,currentAyah,currentSurah);
+    return Object.hash(runtimeType,currentPosition,totalDuration,isPlaying,currentAyah,currentSurah,activeRange);
 }
 
 @override
 String toString() {
-    return 'QuranPlayerState(currentPosition: $currentPosition, totalDuration: $totalDuration, isPlaying: $isPlaying, currentAyah: $currentAyah, currentSurah: $currentSurah)';
+    return 'QuranPlayerState(currentPosition: $currentPosition, totalDuration: $totalDuration, isPlaying: $isPlaying, currentAyah: $currentAyah, currentSurah: $currentSurah, activeRange: $activeRange)';
 }
 
 
@@ -257,7 +259,7 @@ abstract mixin class _$QuranPlayerStateCopyWith<$Res> implements $QuranPlayerSta
   factory _$QuranPlayerStateCopyWith(_QuranPlayerState value, $Res Function(_QuranPlayerState) _then) = __$QuranPlayerStateCopyWithImpl;
 @override @useResult
 $Res call({
- Duration currentPosition, Duration totalDuration, bool isPlaying, int? currentAyah, int? currentSurah
+ Duration currentPosition, Duration totalDuration, bool isPlaying, int? currentAyah, int? currentSurah, QuranRange? activeRange
 });
 
 
@@ -274,14 +276,15 @@ class __$QuranPlayerStateCopyWithImpl<$Res>
 
 /// Create a copy of QuranPlayerState
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? currentPosition = null,Object? totalDuration = null,Object? isPlaying = null,Object? currentAyah = freezed,Object? currentSurah = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? currentPosition = null,Object? totalDuration = null,Object? isPlaying = null,Object? currentAyah = freezed,Object? currentSurah = freezed,Object? activeRange = freezed,}) {
   return _then(_QuranPlayerState(
 currentPosition: null == currentPosition ? _self.currentPosition : currentPosition // ignore: cast_nullable_to_non_nullable
 as Duration,totalDuration: null == totalDuration ? _self.totalDuration : totalDuration // ignore: cast_nullable_to_non_nullable
 as Duration,isPlaying: null == isPlaying ? _self.isPlaying : isPlaying // ignore: cast_nullable_to_non_nullable
 as bool,currentAyah: freezed == currentAyah ? _self.currentAyah : currentAyah // ignore: cast_nullable_to_non_nullable
 as int?,currentSurah: freezed == currentSurah ? _self.currentSurah : currentSurah // ignore: cast_nullable_to_non_nullable
-as int?,
+as int?,activeRange: freezed == activeRange ? _self.activeRange : activeRange // ignore: cast_nullable_to_non_nullable
+as QuranRange?,
   ));
 }
 

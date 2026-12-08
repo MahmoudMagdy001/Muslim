@@ -15,12 +15,23 @@ class AppUpdateService {
   static const int _daysBetweenPrompts = 3;
 
   static final Upgrader _upgrader = Upgrader(debugLogging: kDebugMode);
+  static bool _checkedThisSession = false;
 
-  /// Check for updates and show dialog if available
-  static Future<void> checkForUpdate(BuildContext context) async {
-    if (!context.mounted) return;
+  /// Check for updates once per session and show dialog if available.
+  /// Returns `true` if the update dialog was displayed.
+  static Future<bool> checkForUpdate(BuildContext context) async {
+    if (_checkedThisSession || !context.mounted) return false;
+    _checkedThisSession = true;
 
     try {
+      // Check local cooldown BEFORE hitting Play Store over the network
+      if (await _isDismissCooldownActive()) {
+        debugPrint('Update prompt cooldown active, skipping network check');
+        return false;
+      }
+
+      if (!context.mounted) return false;
+
       // Initialize upgrader
       await _upgrader.initialize();
 
@@ -29,20 +40,15 @@ class AppUpdateService {
 
       if (!shouldDisplay || !context.mounted) {
         debugPrint('No update available or context not mounted');
-        return;
+        return false;
       }
 
-      // Check cooldown manually for additional control
-      if (await _isDismissCooldownActive()) {
-        debugPrint('Update prompt cooldown active, skipping');
-        return;
-      }
-
-      if (!context.mounted) return;
       await _showFlexibleUpdateDialog(context);
+      return true;
     } on Object catch (e, stackTrace) {
       debugPrint('Error checking for update: $e');
       debugPrint('Stack: $stackTrace');
+      return false;
     }
   }
 
@@ -123,6 +129,7 @@ class AppUpdateService {
 
   /// Reset for testing (call from Debug Menu)
   static Future<void> resetUpdateState() async {
+    _checkedThisSession = false;
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_lastDismissedKey);
     await _upgrader.saveLastAlerted();

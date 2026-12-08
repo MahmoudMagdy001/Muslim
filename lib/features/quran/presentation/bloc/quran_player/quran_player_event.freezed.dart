@@ -150,11 +150,11 @@ return currentIndexChanged(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( int surah,  String reciter,  int startAyah)?  loadSurah,TResult Function( int fromPage,  int toPage,  String reciter,  int startSurah,  int startAyah)?  loadRange,TResult Function()?  play,TResult Function()?  pause,TResult Function( Duration position,  int? index,  int? surah)?  seek,TResult Function( int surah,  int ayah)?  seekToAyah,TResult Function()?  seekToNext,TResult Function()?  seekToPrevious,TResult Function( Duration position)?  positionChanged,TResult Function( Duration duration)?  durationChanged,TResult Function( bool isPlaying)?  playerStateChanged,TResult Function( int index)?  currentIndexChanged,required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( int surah,  String reciter,  int startAyah)?  loadSurah,TResult Function( QuranRange range,  String reciter,  int startSurah,  int startAyah)?  loadRange,TResult Function()?  play,TResult Function()?  pause,TResult Function( Duration position,  int? index,  int? surah)?  seek,TResult Function( int surah,  int ayah)?  seekToAyah,TResult Function()?  seekToNext,TResult Function()?  seekToPrevious,TResult Function( Duration position)?  positionChanged,TResult Function( Duration duration)?  durationChanged,TResult Function( bool isPlaying)?  playerStateChanged,TResult Function( int index)?  currentIndexChanged,required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case QuranPlayerLoadSurah() when loadSurah != null:
 return loadSurah(_that.surah,_that.reciter,_that.startAyah);case QuranPlayerLoadRange() when loadRange != null:
-return loadRange(_that.fromPage,_that.toPage,_that.reciter,_that.startSurah,_that.startAyah);case QuranPlayerPlay() when play != null:
+return loadRange(_that.range,_that.reciter,_that.startSurah,_that.startAyah);case QuranPlayerPlay() when play != null:
 return play();case QuranPlayerPause() when pause != null:
 return pause();case QuranPlayerSeek() when seek != null:
 return seek(_that.position,_that.index,_that.surah);case QuranPlayerSeekToAyah() when seekToAyah != null:
@@ -182,11 +182,11 @@ return currentIndexChanged(_that.index);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( int surah,  String reciter,  int startAyah)  loadSurah,required TResult Function( int fromPage,  int toPage,  String reciter,  int startSurah,  int startAyah)  loadRange,required TResult Function()  play,required TResult Function()  pause,required TResult Function( Duration position,  int? index,  int? surah)  seek,required TResult Function( int surah,  int ayah)  seekToAyah,required TResult Function()  seekToNext,required TResult Function()  seekToPrevious,required TResult Function( Duration position)  positionChanged,required TResult Function( Duration duration)  durationChanged,required TResult Function( bool isPlaying)  playerStateChanged,required TResult Function( int index)  currentIndexChanged,}) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( int surah,  String reciter,  int startAyah)  loadSurah,required TResult Function( QuranRange range,  String reciter,  int startSurah,  int startAyah)  loadRange,required TResult Function()  play,required TResult Function()  pause,required TResult Function( Duration position,  int? index,  int? surah)  seek,required TResult Function( int surah,  int ayah)  seekToAyah,required TResult Function()  seekToNext,required TResult Function()  seekToPrevious,required TResult Function( Duration position)  positionChanged,required TResult Function( Duration duration)  durationChanged,required TResult Function( bool isPlaying)  playerStateChanged,required TResult Function( int index)  currentIndexChanged,}) {final _that = this;
 switch (_that) {
 case QuranPlayerLoadSurah():
 return loadSurah(_that.surah,_that.reciter,_that.startAyah);case QuranPlayerLoadRange():
-return loadRange(_that.fromPage,_that.toPage,_that.reciter,_that.startSurah,_that.startAyah);case QuranPlayerPlay():
+return loadRange(_that.range,_that.reciter,_that.startSurah,_that.startAyah);case QuranPlayerPlay():
 return play();case QuranPlayerPause():
 return pause();case QuranPlayerSeek():
 return seek(_that.position,_that.index,_that.surah);case QuranPlayerSeekToAyah():
@@ -210,11 +210,11 @@ return currentIndexChanged(_that.index);}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( int surah,  String reciter,  int startAyah)?  loadSurah,TResult? Function( int fromPage,  int toPage,  String reciter,  int startSurah,  int startAyah)?  loadRange,TResult? Function()?  play,TResult? Function()?  pause,TResult? Function( Duration position,  int? index,  int? surah)?  seek,TResult? Function( int surah,  int ayah)?  seekToAyah,TResult? Function()?  seekToNext,TResult? Function()?  seekToPrevious,TResult? Function( Duration position)?  positionChanged,TResult? Function( Duration duration)?  durationChanged,TResult? Function( bool isPlaying)?  playerStateChanged,TResult? Function( int index)?  currentIndexChanged,}) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( int surah,  String reciter,  int startAyah)?  loadSurah,TResult? Function( QuranRange range,  String reciter,  int startSurah,  int startAyah)?  loadRange,TResult? Function()?  play,TResult? Function()?  pause,TResult? Function( Duration position,  int? index,  int? surah)?  seek,TResult? Function( int surah,  int ayah)?  seekToAyah,TResult? Function()?  seekToNext,TResult? Function()?  seekToPrevious,TResult? Function( Duration position)?  positionChanged,TResult? Function( Duration duration)?  durationChanged,TResult? Function( bool isPlaying)?  playerStateChanged,TResult? Function( int index)?  currentIndexChanged,}) {final _that = this;
 switch (_that) {
 case QuranPlayerLoadSurah() when loadSurah != null:
 return loadSurah(_that.surah,_that.reciter,_that.startAyah);case QuranPlayerLoadRange() when loadRange != null:
-return loadRange(_that.fromPage,_that.toPage,_that.reciter,_that.startSurah,_that.startAyah);case QuranPlayerPlay() when play != null:
+return loadRange(_that.range,_that.reciter,_that.startSurah,_that.startAyah);case QuranPlayerPlay() when play != null:
 return play();case QuranPlayerPause() when pause != null:
 return pause();case QuranPlayerSeek() when seek != null:
 return seek(_that.position,_that.index,_that.surah);case QuranPlayerSeekToAyah() when seekToAyah != null:
@@ -308,11 +308,10 @@ as int,
 
 
 class QuranPlayerLoadRange implements QuranPlayerEvent {
-  const QuranPlayerLoadRange({required this.fromPage, required this.toPage, required this.reciter, required this.startSurah, required this.startAyah});
+  const QuranPlayerLoadRange({required this.range, required this.reciter, required this.startSurah, required this.startAyah});
   
 
- final  int fromPage;
- final  int toPage;
+ final  QuranRange range;
  final  String reciter;
  final  int startSurah;
  final  int startAyah;
@@ -327,18 +326,18 @@ $QuranPlayerLoadRangeCopyWith<QuranPlayerLoadRange> get copyWith => _$QuranPlaye
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is QuranPlayerLoadRange&&(identical(other.fromPage, fromPage) || other.fromPage == fromPage)&&(identical(other.toPage, toPage) || other.toPage == toPage)&&(identical(other.reciter, reciter) || other.reciter == reciter)&&(identical(other.startSurah, startSurah) || other.startSurah == startSurah)&&(identical(other.startAyah, startAyah) || other.startAyah == startAyah));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is QuranPlayerLoadRange&&(identical(other.range, range) || other.range == range)&&(identical(other.reciter, reciter) || other.reciter == reciter)&&(identical(other.startSurah, startSurah) || other.startSurah == startSurah)&&(identical(other.startAyah, startAyah) || other.startAyah == startAyah));
 }
 
 
 @override
 int get hashCode {
-    return Object.hash(runtimeType,fromPage,toPage,reciter,startSurah,startAyah);
+    return Object.hash(runtimeType,range,reciter,startSurah,startAyah);
 }
 
 @override
 String toString() {
-    return 'QuranPlayerEvent.loadRange(fromPage: $fromPage, toPage: $toPage, reciter: $reciter, startSurah: $startSurah, startAyah: $startAyah)';
+    return 'QuranPlayerEvent.loadRange(range: $range, reciter: $reciter, startSurah: $startSurah, startAyah: $startAyah)';
 }
 
 
@@ -349,7 +348,7 @@ abstract mixin class $QuranPlayerLoadRangeCopyWith<$Res> implements $QuranPlayer
   factory $QuranPlayerLoadRangeCopyWith(QuranPlayerLoadRange value, $Res Function(QuranPlayerLoadRange) _then) = _$QuranPlayerLoadRangeCopyWithImpl;
 @useResult
 $Res call({
- int fromPage, int toPage, String reciter, int startSurah, int startAyah
+ QuranRange range, String reciter, int startSurah, int startAyah
 });
 
 
@@ -366,11 +365,10 @@ class _$QuranPlayerLoadRangeCopyWithImpl<$Res>
 
 /// Create a copy of QuranPlayerEvent
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') $Res call({Object? fromPage = null,Object? toPage = null,Object? reciter = null,Object? startSurah = null,Object? startAyah = null,}) {
+@pragma('vm:prefer-inline') $Res call({Object? range = null,Object? reciter = null,Object? startSurah = null,Object? startAyah = null,}) {
   return _then(QuranPlayerLoadRange(
-fromPage: null == fromPage ? _self.fromPage : fromPage // ignore: cast_nullable_to_non_nullable
-as int,toPage: null == toPage ? _self.toPage : toPage // ignore: cast_nullable_to_non_nullable
-as int,reciter: null == reciter ? _self.reciter : reciter // ignore: cast_nullable_to_non_nullable
+range: null == range ? _self.range : range // ignore: cast_nullable_to_non_nullable
+as QuranRange,reciter: null == reciter ? _self.reciter : reciter // ignore: cast_nullable_to_non_nullable
 as String,startSurah: null == startSurah ? _self.startSurah : startSurah // ignore: cast_nullable_to_non_nullable
 as int,startAyah: null == startAyah ? _self.startAyah : startAyah // ignore: cast_nullable_to_non_nullable
 as int,

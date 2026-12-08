@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:muslim/core/utils/overmark_helper.dart';
 import 'package:muslim/core/utils/responsive_helper.dart';
 import 'package:muslim/features/layout/presentation/views/widgets/daily_verse_card.dart';
 import 'package:muslim/features/layout/presentation/views/widgets/dashboard_list.dart';
@@ -22,26 +21,17 @@ class LayoutContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) => CustomScrollView(
     slivers: [
-      SliverToBoxAdapter(
-        child: KeyedSubtree(
-          key: AppTourKeys.prayerTimesKey,
-          child: const PrayerTimesView(),
-        ),
+      const SliverToBoxAdapter(
+        child: PrayerTimesView(),
       ),
       SliverPadding(
         padding: EdgeInsets.symmetric(vertical: 8.toH, horizontal: 8.toW),
         sliver: SliverToBoxAdapter(
-          child: KeyedSubtree(
-            key: AppTourKeys.zakatKey,
-            child: ZakatCardWidget(localizations: localizations),
-          ),
+          child: ZakatCardWidget(localizations: localizations),
         ),
       ),
       SliverToBoxAdapter(
-        child: KeyedSubtree(
-          key: AppTourKeys.servicesKey,
-          child: DashboardGrid(localizations: localizations),
-        ),
+        child: DashboardGrid(localizations: localizations),
       ),
       SliverPadding(
         padding: EdgeInsets.symmetric(vertical: 8.toH),

@@ -7,7 +7,6 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:muslim/core/di/service_locator.dart';
 import 'package:muslim/core/utils/extensions.dart';
 import 'package:muslim/core/utils/navigation_helper.dart';
-import 'package:muslim/core/utils/overmark_helper.dart';
 import 'package:muslim/features/quran/presentation/views/bookmarks_view.dart';
 import 'package:muslim/features/surahs_list/data/models/quran_view_type.dart';
 import 'package:muslim/features/surahs_list/presentation/bloc/surahs_list_bloc.dart';
@@ -23,16 +22,6 @@ class SurahsListView extends StatefulWidget {
 }
 
 class _SurahsListViewState extends State<SurahsListView> {
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        unawaited(AppTourHelper.showQuranTour(context));
-      }
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
     final localizations = AppLocalizations.of(context);
@@ -63,14 +52,6 @@ class _SurahsListViewState extends State<SurahsListView> {
               actions: [
                 IconButton(
                   onPressed: () => unawaited(
-                    AppTourHelper.showQuranTour(context, force: true),
-                  ),
-                  icon: const Icon(Icons.explore_outlined, color: Colors.white),
-                  tooltip: localizations.tourQuranTitle,
-                ),
-                IconButton(
-                  key: AppTourKeys.quranBookmarksKey,
-                  onPressed: () => unawaited(
                     navigateWithTransition<void>(
                       type: TransitionType.fade,
                       context,
@@ -95,7 +76,6 @@ class _SurahsListViewState extends State<SurahsListView> {
                     ),
                   ),
                   child: TabBar(
-                    key: AppTourKeys.quranTabKey,
                     indicatorSize: TabBarIndicatorSize.tab,
                     dividerColor: Colors.transparent,
                     indicator: BoxDecoration(

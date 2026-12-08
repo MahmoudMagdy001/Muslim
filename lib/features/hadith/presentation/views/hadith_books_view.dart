@@ -8,9 +8,9 @@ import 'package:muslim/core/theme/app_theme.dart';
 import 'package:muslim/core/utils/extensions.dart';
 import 'package:muslim/core/utils/format_helper.dart';
 import 'package:muslim/core/utils/navigation_helper.dart';
-import 'package:muslim/core/utils/overmark_helper.dart';
 import 'package:muslim/core/utils/responsive_helper.dart';
 import 'package:muslim/core/widgets/custom_loading_indicator.dart';
+import 'package:muslim/core/widgets/lazy_internet_state_scope.dart';
 import 'package:muslim/features/hadith/domain/entities/hadith_book_entity.dart';
 import 'package:muslim/features/hadith/presentation/bloc/hadith_books_bloc.dart';
 import 'package:muslim/features/hadith/presentation/helper/hadith_helper.dart';
@@ -23,9 +23,11 @@ class HadithBooksView extends StatelessWidget {
   const HadithBooksView({super.key});
 
   @override
-  Widget build(BuildContext context) => BlocProvider(
-    create: (context) => getIt<HadithBooksBloc>(),
-    child: const _HadithBooksViewContent(),
+  Widget build(BuildContext context) => LazyInternetStateScope(
+    child: BlocProvider(
+      create: (context) => getIt<HadithBooksBloc>(),
+      child: const _HadithBooksViewContent(),
+    ),
   );
 }
 
@@ -39,16 +41,6 @@ class _HadithBooksViewContent extends StatefulWidget {
 
 class _HadithBooksViewContentState extends State<_HadithBooksViewContent> {
   final ScrollController _scrollController = ScrollController();
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        unawaited(AppTourHelper.showHadithTour(context));
-      }
-    });
-  }
 
   @override
   void dispose() {
@@ -93,14 +85,6 @@ class _HadithBooksViewContentState extends State<_HadithBooksViewContent> {
         title: Text(localization.hadithBooks),
         actions: [
           IconButton(
-            onPressed: () => unawaited(
-              AppTourHelper.showHadithTour(context, force: true),
-            ),
-            icon: const Icon(Icons.explore_outlined),
-            tooltip: localization.tourHadithTitle,
-          ),
-          IconButton(
-            key: AppTourKeys.hadithSavedKey,
             onPressed: () {
               unawaited(
                 navigateWithTransition<void>(
@@ -125,7 +109,6 @@ class _HadithBooksViewContentState extends State<_HadithBooksViewContent> {
             children: [
               // ====== Search Bar ======
               Padding(
-                key: AppTourKeys.hadithSearchKey,
                 padding: EdgeInsets.symmetric(
                   horizontal: 12.toW,
                   vertical: 8.toH,

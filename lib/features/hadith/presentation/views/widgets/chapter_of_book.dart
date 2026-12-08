@@ -9,6 +9,7 @@ import 'package:muslim/core/utils/format_helper.dart';
 import 'package:muslim/core/utils/navigation_helper.dart';
 import 'package:muslim/core/utils/responsive_helper.dart';
 import 'package:muslim/core/widgets/custom_loading_indicator.dart';
+import 'package:muslim/core/widgets/lazy_internet_state_scope.dart';
 import 'package:muslim/features/hadith/domain/entities/chapter_of_book_entity.dart';
 import 'package:muslim/features/hadith/presentation/bloc/chapter_of_book_bloc.dart';
 import 'package:muslim/features/hadith/presentation/bloc/hadith_bloc.dart';
@@ -26,13 +27,15 @@ class ChapterOfBook extends StatelessWidget {
   final String bookName;
 
   @override
-  Widget build(BuildContext context) => BlocProvider(
-    create: (context) {
-      final bloc = getIt<ChapterOfBookBloc>();
-      unawaited(bloc.loadChapters(bookSlug));
-      return bloc;
-    },
-    child: _ChapterOfBookContent(bookSlug: bookSlug, bookName: bookName),
+  Widget build(BuildContext context) => LazyInternetStateScope(
+    child: BlocProvider(
+      create: (context) {
+        final bloc = getIt<ChapterOfBookBloc>();
+        unawaited(bloc.loadChapters(bookSlug));
+        return bloc;
+      },
+      child: _ChapterOfBookContent(bookSlug: bookSlug, bookName: bookName),
+    ),
   );
 }
 

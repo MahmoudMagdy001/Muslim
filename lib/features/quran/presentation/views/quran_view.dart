@@ -7,6 +7,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:muslim/core/di/service_locator.dart';
 import 'package:muslim/core/utils/extensions.dart';
 import 'package:muslim/core/utils/navigation_helper.dart';
+import 'package:muslim/features/quran/domain/entities/quran_range.dart';
 import 'package:muslim/features/quran/presentation/bloc/quran_player/quran_player_bloc.dart';
 import 'package:muslim/features/quran/presentation/models/quran_reader_settings.dart';
 import 'package:muslim/features/quran/presentation/views/bookmarks_view.dart';
@@ -21,6 +22,7 @@ class QuranView extends StatelessWidget {
     required this.surahNumber,
     required this.reciter,
     required this.currentAyah,
+    this.range,
     this.fromPage,
     this.toPage,
     super.key,
@@ -29,37 +31,38 @@ class QuranView extends StatelessWidget {
   final int surahNumber;
   final int currentAyah;
   final String reciter;
+  final QuranRange? range;
   final int? fromPage;
   final int? toPage;
 
   @override
-  Widget build(BuildContext context) => BlocProvider(
-    create: (context) => getIt<QuranPlayerBloc>(),
-    child: QuranViewContent(
-      surahNumber: surahNumber,
-      reciter: reciter,
-      startAyah: currentAyah,
-      fromPage: fromPage,
-      toPage: toPage,
-    ),
-  );
+  Widget build(BuildContext context) {
+    final effectiveRange = range ?? QuranRange.surah(surahNumber);
+    return BlocProvider(
+      create: (context) => getIt<QuranPlayerBloc>(),
+      child: QuranViewContent(
+        surahNumber: surahNumber,
+        reciter: reciter,
+        startAyah: currentAyah,
+        range: effectiveRange,
+      ),
+    );
+  }
 }
 
 class QuranViewContent extends StatefulWidget {
   const QuranViewContent({
     required this.surahNumber,
     required this.reciter,
+    required this.range,
     this.startAyah = 1,
-    this.fromPage,
-    this.toPage,
     super.key,
   });
 
   final int surahNumber;
   final String reciter;
   final int startAyah;
-  final int? fromPage;
-  final int? toPage;
+  final QuranRange range;
 
   @override
   State<QuranViewContent> createState() => _QuranViewContentState();
@@ -88,25 +91,14 @@ class _QuranViewContentState extends State<QuranViewContent> {
     );
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (widget.fromPage != null && widget.toPage != null) {
-        unawaited(
-          context.read<QuranPlayerBloc>().loadRange(
-            fromPage: widget.fromPage!,
-            toPage: widget.toPage!,
-            reciter: widget.reciter,
-            startSurah: widget.surahNumber,
-            startAyah: widget.startAyah,
-          ),
-        );
-      } else {
-        unawaited(
-          context.read<QuranPlayerBloc>().loadSurah(
-            widget.surahNumber,
-            widget.reciter,
-            startAyah: widget.startAyah,
-          ),
-        );
-      }
+      unawaited(
+        context.read<QuranPlayerBloc>().loadRange(
+          range: widget.range,
+          reciter: widget.reciter,
+          startSurah: widget.surahNumber,
+          startAyah: widget.startAyah,
+        ),
+      );
     });
   }
 
@@ -145,12 +137,30 @@ class _QuranViewContentState extends State<QuranViewContent> {
               final surahName = isArabic
                   ? quran.getSurahNameArabic(surahNum)
                   : quran.getSurahName(surahNum);
+              final activeRange = widget.range;
+              final primaryTitle = switch (activeRange.type) {
+                QuranRangeType.juz when activeRange.number != null =>
+                  '${localizations.juzNumberLabel(activeRange.number!)} • ${isArabic ? 'سُورَةُ $surahName' : surahName}',
+                QuranRangeType.hizb when activeRange.number != null =>
+                  '${localizations.hizbNumberLabel(activeRange.number!)} • ${isArabic ? 'سُورَةُ $surahName' : surahName}',
+                _ => isArabic ? 'سُورَةُ $surahName' : 'Surah $surahName',
+              };
+              final subtitleText = switch (activeRange.type) {
+                QuranRangeType.juz || QuranRangeType.hizb =>
+                  activeRange.rangeSubtitle(isArabic: isArabic),
+                _ =>
+                  (juz != null && hizb != null)
+                      ? '${localizations.juzNumberLabel(juz)} • ${localizations.hizbNumberLabel(hizb)}'
+                      : null,
+              };
               return Column(
                 mainAxisSize: MainAxisSize.min,
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Text(
-                    isArabic ? 'سُورَةُ $surahName' : 'Surah $surahName',
+                    primaryTitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: GoogleFonts.amiri(
                       color: const Color(0xFFFFE082),
                       fontSize: 18.sp,
@@ -158,7 +168,7 @@ class _QuranViewContentState extends State<QuranViewContent> {
                       height: 1.2,
                     ),
                   ),
-                  if (juz != null && hizb != null) ...[
+                  if (subtitleText != null) ...[
                     SizedBox(height: 3.h),
                     DecoratedBox(
                       decoration: BoxDecoration(
@@ -172,7 +182,9 @@ class _QuranViewContentState extends State<QuranViewContent> {
                       child: Padding(
                         padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 2.h),
                         child: Text(
-                          '${localizations.juzNumberLabel(juz)} • ${localizations.hizbNumberLabel(hizb)}',
+                          subtitleText,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: GoogleFonts.cairo(
                             color: const Color(0xFFFAF7EE),
                             fontSize: 10.sp,
@@ -227,8 +239,7 @@ class _QuranViewContentState extends State<QuranViewContent> {
                   ),
                   localizations: localizations,
                   readerSettingsNotifier: _readerSettingsNotifier,
-                  fromPage: widget.fromPage,
-                  toPage: widget.toPage,
+                  range: widget.range,
                   onPartChanged: (newSurah, newJuz, newHizb) {
                     final current = _headerNotifier.value;
                     if (current.$1 != newSurah ||

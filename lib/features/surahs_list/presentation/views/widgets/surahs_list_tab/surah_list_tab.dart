@@ -5,6 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:get_it/get_it.dart';
 import 'package:muslim/core/utils/navigation_helper.dart';
 import 'package:muslim/features/quran/data/services/quran_service.dart';
+import 'package:muslim/features/quran/domain/entities/quran_range.dart';
 import 'package:muslim/features/quran/presentation/bloc/last_played/last_played_bloc.dart';
 import 'package:muslim/features/quran/presentation/views/quran_view.dart';
 import 'package:muslim/features/surahs_list/data/models/quran_view_type.dart';
@@ -18,7 +19,6 @@ import 'package:muslim/features/surahs_list/presentation/views/widgets/surahs_li
 import 'package:muslim/features/surahs_list/presentation/views/widgets/surahs_list_tab/search_section.dart';
 import 'package:muslim/features/surahs_list/presentation/views/widgets/surahs_list_tab/surah_list.dart';
 import 'package:muslim/l10n/app_localizations.dart';
-import 'package:quran/quran.dart' as quran;
 
 class SurahListTab extends StatefulWidget {
   const SurahListTab({
@@ -76,28 +76,36 @@ class _SurahListTabState extends State<SurahListTab> {
   Future<void> _navigateTo({
     required int surah,
     required int ayah,
-    int? fromPage,
-    int? toPage,
+    QuranRange? range,
   }) async {
+    final effectiveRange = range ?? QuranRange.surah(surah);
     final quranService = GetIt.instance<QuranService>();
+    var targetSurah = surah;
     var targetAyah = ayah;
 
-    // Smart Resume: If opening from list (ayah == 1) and same surah/reciter is playing, resume from current ayah
-    if (ayah == 1 &&
-        quranService.currentSurah == surah &&
+    // Smart Resume: If reopening the exact same range & reciter from its start,
+    // resume at the currently playing ayah within that range.
+    final isOpeningFromStart =
+        surah == effectiveRange.startSurah && ayah == effectiveRange.startAyah;
+    if (isOpeningFromStart &&
+        quranService.currentRangeKey == effectiveRange.key &&
         quranService.currentReciter == widget.selectedReciter) {
-      targetAyah = (quranService.audioPlayer.currentIndex ?? 0) + 1;
+      final activeEntry = quranService.currentAyahEntry;
+      if (activeEntry != null &&
+          effectiveRange.contains(activeEntry.surah, activeEntry.ayah)) {
+        targetSurah = activeEntry.surah;
+        targetAyah = activeEntry.ayah;
+      }
     }
 
     await navigateWithTransition<void>(
       type: TransitionType.fade,
       context,
       QuranView(
-        surahNumber: surah,
+        surahNumber: targetSurah,
         reciter: widget.selectedReciter,
         currentAyah: targetAyah,
-        fromPage: fromPage,
-        toPage: toPage,
+        range: effectiveRange,
       ),
     );
     if (mounted) {
@@ -116,20 +124,12 @@ class _SurahListTabState extends State<SurahListTab> {
           slivers: [
             if (currentViewType == QuranViewType.surah) ...[
               LastPlayedSection(
-                navigateToSurah:
-                    ({required surah, required ayah}) async {
-                      final startPage = quran.getPageNumber(surah, 1);
-                      final endPage = quran.getPageNumber(
-                        surah,
-                        quran.getVerseCount(surah),
-                      );
-                      await _navigateTo(
-                        surah: surah,
-                        ayah: ayah,
-                        fromPage: startPage,
-                        toPage: endPage,
-                      );
-                    },
+                navigateToSurah: ({required surah, required ayah}) =>
+                    _navigateTo(
+                      surah: surah,
+                      ayah: ayah,
+                      range: QuranRange.surah(surah),
+                    ),
               ),
               ValueListenableBuilder<bool>(
                 valueListenable: exactSearchNotifier,
@@ -149,104 +149,40 @@ class _SurahListTabState extends State<SurahListTab> {
               if (state.searchText.isNotEmpty)
                 SearchResultsList(
                   searchResults: state.searchResults,
-                  navigateToResult: _navigateTo,
+                  navigateToResult: ({required surah, required ayah}) =>
+                      _navigateTo(
+                        surah: surah,
+                        ayah: ayah,
+                        range: QuranRange.surah(surah),
+                      ),
                 )
               else
                 SurahList(
                   surahs: state.filteredSurahs,
-                  navigateToSurah:
-                      ({required surah, required ayah}) async {
-                        // For Surah, we restrict to the pages of that Surah
-                        final startPage = quran.getPageNumber(surah, 1);
-                        final endPage = quran.getPageNumber(
-                          surah,
-                          quran.getVerseCount(surah),
-                        );
-                        await _navigateTo(
-                          surah: surah,
-                          ayah: ayah,
-                          fromPage: startPage,
-                          toPage: endPage,
-                        );
-                      },
+                  navigateToSurah: ({required surah, required ayah}) =>
+                      _navigateTo(
+                        surah: surah,
+                        ayah: ayah,
+                        range: QuranRange.surah(surah),
+                      ),
                 ),
             ] else if (currentViewType == QuranViewType.juz) ...[
               JuzListView(
                 juzs: state.juzs,
-                navigateToJuz: ({required surah, required ayah}) async {
-                  // For Juz, we restrict to the pages of that Juz.
-                  final juzModel = state.juzs.firstWhere(
-                    (j) => j.startSurah == surah && j.startAyah == ayah,
-                  );
-                  final juzNumber = juzModel.number;
-
-                  // Calculate start page of this Juz
-                  final startPage = quran.getPageNumber(surah, ayah);
-
-                  // Calculate end page (start of next Juz - 1, or 604 for last Juz)
-                  int endPage;
-                  if (juzNumber == 30) {
-                    endPage = 604;
-                  } else {
-                    final nextJuzIndex = juzNumber; // juzNumber is 1-based
-                    if (nextJuzIndex < state.juzs.length) {
-                      final nextJuz = state.juzs[nextJuzIndex];
-                      endPage =
-                          quran.getPageNumber(
-                            nextJuz.startSurah,
-                            nextJuz.startAyah,
-                          ) -
-                          1;
-                    } else {
-                      endPage = 604;
-                    }
-                  }
-
-                  await _navigateTo(
-                    surah: surah,
-                    ayah: ayah,
-                    fromPage: startPage,
-                    toPage: endPage,
-                  );
-                },
+                navigateToJuz: (juz) => _navigateTo(
+                  surah: juz.startSurah,
+                  ayah: juz.startAyah,
+                  range: QuranRange.juz(juz),
+                ),
               ),
             ] else if (currentViewType == QuranViewType.hizb) ...[
               HizbListView(
                 hizbs: state.hizbs,
-                navigateToHizb:
-                    ({required surah, required ayah}) async {
-                      final hizbModel = state.hizbs.firstWhere(
-                        (h) => h.startSurah == surah && h.startAyah == ayah,
-                      );
-                      final hizbNumber = hizbModel.number;
-
-                      final startPage = quran.getPageNumber(surah, ayah);
-                      int endPage;
-
-                      if (hizbNumber == 60) {
-                        endPage = 604;
-                      } else {
-                        final nextHizbIndex = hizbNumber;
-                        if (nextHizbIndex < state.hizbs.length) {
-                          final nextHizb = state.hizbs[nextHizbIndex];
-                          endPage =
-                              quran.getPageNumber(
-                                nextHizb.startSurah,
-                                nextHizb.startAyah,
-                              ) -
-                              1;
-                        } else {
-                          endPage = 604;
-                        }
-                      }
-
-                      await _navigateTo(
-                        surah: surah,
-                        ayah: ayah,
-                        fromPage: startPage,
-                        toPage: endPage,
-                      );
-                    },
+                navigateToHizb: (hizb) => _navigateTo(
+                  surah: hizb.startSurah,
+                  ayah: hizb.startAyah,
+                  range: QuranRange.hizb(hizb),
+                ),
               ),
             ],
           ],

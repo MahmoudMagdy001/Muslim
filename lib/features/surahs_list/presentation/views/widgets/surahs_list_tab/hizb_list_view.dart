@@ -12,8 +12,7 @@ class HizbListView extends StatelessWidget {
   });
 
   final List<HizbModel> hizbs;
-  final Future<void> Function({required int surah, required int ayah})
-  navigateToHizb;
+  final Future<void> Function(HizbModel hizb) navigateToHizb;
 
   @override
   Widget build(BuildContext context) => SliverPadding(
@@ -28,8 +27,7 @@ class HizbListView extends StatelessWidget {
         final hizb = hizbs[index];
         return HizbListTile(
           hizb: hizb,
-          onTap: () =>
-              navigateToHizb(surah: hizb.startSurah, ayah: hizb.startAyah),
+          onTap: () => navigateToHizb(hizb),
         );
       }, childCount: hizbs.length),
     ),

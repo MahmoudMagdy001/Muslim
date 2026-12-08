@@ -10,6 +10,7 @@ import 'package:muslim/features/settings/presentation/views/widgets/font_size_se
 import 'package:muslim/features/settings/presentation/views/widgets/location_section.dart';
 import 'package:muslim/features/settings/presentation/views/widgets/notification_switch.dart';
 import 'package:muslim/features/settings/presentation/views/widgets/periodic_reminder_section.dart';
+import 'package:muslim/features/settings/presentation/views/widgets/prayer_calculation_section.dart';
 import 'package:muslim/features/settings/presentation/views/widgets/reciter_section.dart';
 import 'package:muslim/features/settings/presentation/views/widgets/theme_section.dart';
 import 'package:muslim/l10n/app_localizations.dart';
@@ -117,7 +118,13 @@ class _SettingsContentState extends State<SettingsContent> {
           ),
           AppCard(
             padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 6.h),
-            child: LocationSection(theme: widget.theme),
+            child: Column(
+              children: [
+                LocationSection(theme: widget.theme),
+                Divider(color: colors.border, height: 1),
+                PrayerCalculationSection(theme: widget.theme),
+              ],
+            ),
           ),
           SizedBox(height: 16.h),
 

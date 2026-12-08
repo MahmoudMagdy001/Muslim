@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:internet_state_manager/internet_state_manager.dart';
 import 'package:muslim/core/utils/extensions.dart';
+import 'package:muslim/core/widgets/lazy_internet_state_scope.dart';
 import 'package:muslim/features/hadith/presentation/bloc/hadith_bloc.dart';
 import 'package:muslim/features/hadith/presentation/views/widgets/hadith_view/widgets/hadith_body.dart';
 import 'package:muslim/l10n/app_localizations.dart';
@@ -132,20 +133,22 @@ class _HadithViewState extends State<HadithView> {
               '${widget.localizations.hadithsTitle} ${widget.chapterName}',
             ),
           ),
-          body: InternetStateManager(
-            onRestoreInternetConnection: () {
-              unawaited(context.read<HadithBloc>().reloadData());
-            },
-            noInternetScreen: const NoInternetScreen(),
-            child: RefreshIndicator(
-              onRefresh: () => context.read<HadithBloc>().reloadData(),
-              child: HadithsBody(
-                itemScrollController: _itemScrollController,
-                itemPositionsListener: _itemPositionsListener,
-                localizations: widget.localizations,
-                scrollToHadithId: widget.scrollToHadithId,
-                onScrollToHadith: _scrollToInitialHadith,
-                onShowSnackBar: _showSnackBar,
+          body: LazyInternetStateScope(
+            child: InternetStateManager(
+              onRestoreInternetConnection: () {
+                unawaited(context.read<HadithBloc>().reloadData());
+              },
+              noInternetScreen: const NoInternetScreen(),
+              child: RefreshIndicator(
+                onRefresh: () => context.read<HadithBloc>().reloadData(),
+                child: HadithsBody(
+                  itemScrollController: _itemScrollController,
+                  itemPositionsListener: _itemPositionsListener,
+                  localizations: widget.localizations,
+                  scrollToHadithId: widget.scrollToHadithId,
+                  onScrollToHadith: _scrollToInitialHadith,
+                  onShowSnackBar: _showSnackBar,
+                ),
               ),
             ),
           ),

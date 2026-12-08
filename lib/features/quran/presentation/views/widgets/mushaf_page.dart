@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:muslim/core/utils/format_helper.dart';
 import 'package:muslim/core/utils/responsive_helper.dart';
+import 'package:muslim/features/quran/domain/entities/quran_range.dart';
 import 'package:muslim/features/quran/presentation/models/quran_reader_settings.dart';
 import 'package:muslim/features/quran/presentation/views/utils/quran_position_helper.dart';
 import 'package:muslim/features/quran/presentation/views/widgets/mushaf_frame_painter.dart';
@@ -40,11 +41,13 @@ class MushafPage extends StatefulWidget {
     required this.currentAyahNotifier,
     required this.currentSurahNotifier,
     required this.onAyahTap,
+    this.range,
     this.readerSettingsNotifier,
     super.key,
   });
 
   final int pageNumber;
+  final QuranRange? range;
   final ValueNotifier<int?> currentAyahNotifier;
   final ValueNotifier<int?> currentSurahNotifier;
   final ValueNotifier<QuranReaderSettings>? readerSettingsNotifier;
@@ -202,6 +205,7 @@ class _MushafPageState extends State<MushafPage> {
   void _buildPageData() {
     final pageData = quran.getPageData(widget.pageNumber);
     final segments = <_MushafPageSegment>[];
+    final activeRange = widget.range;
 
     for (final raw in pageData) {
       final row = raw as Map<String, dynamic>;
@@ -211,6 +215,9 @@ class _MushafPageState extends State<MushafPage> {
       final segmentOrder = <(int, int)>[];
 
       for (var ayah = start; ayah <= end; ayah++) {
+        if (activeRange != null && !activeRange.contains(surah, ayah)) {
+          continue;
+        }
         final key = '${surah}_$ayah';
         segmentOrder.add((surah, ayah));
         if (!_recognizers.containsKey(key)) {
@@ -225,14 +232,16 @@ class _MushafPageState extends State<MushafPage> {
         }
       }
 
-      segments.add(
-        _MushafPageSegment(
-          surah: surah,
-          start: start,
-          end: end,
-          ayahOrder: segmentOrder,
-        ),
-      );
+      if (segmentOrder.isNotEmpty) {
+        segments.add(
+          _MushafPageSegment(
+            surah: surah,
+            start: segmentOrder.first.$2,
+            end: segmentOrder.last.$2,
+            ayahOrder: segmentOrder,
+          ),
+        );
+      }
     }
     _segments = segments;
   }
@@ -252,12 +261,8 @@ class _MushafPageState extends State<MushafPage> {
   Widget build(BuildContext context) {
     final isArabic = Localizations.localeOf(context).languageCode == 'ar';
 
-    final pageData = quran.getPageData(widget.pageNumber);
-    final firstRow = pageData.isNotEmpty
-        ? pageData.first as Map<String, dynamic>
-        : null;
-    final topSurah = firstRow != null ? firstRow['surah'] as int : 1;
-    final topStart = firstRow != null ? firstRow['start'] as int : 1;
+    final topSurah = _segments.isNotEmpty ? _segments.first.surah : 1;
+    final topStart = _segments.isNotEmpty ? _segments.first.start : 1;
     final topJuz = getJuzForAyah(topSurah, topStart);
     final topSurahName = isArabic
         ? quran.getSurahNameArabic(topSurah)

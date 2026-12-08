@@ -4,9 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:muslim/core/bootstrap/app_bootstrap.dart';
 import 'package:muslim/core/di/service_locator.dart';
-import 'package:muslim/core/service/in_app_rate.dart';
-import 'package:muslim/core/service/in_app_update.dart';
 import 'package:muslim/core/service/navigation_service.dart';
 import 'package:muslim/core/theme/app_theme.dart';
 import 'package:muslim/core/utils/navigation_helper.dart';
@@ -34,21 +33,42 @@ class AppContent extends StatefulWidget {
 
 class _AppContentState extends State<AppContent> {
   StreamSubscription<bool>? _notificationClickSubscription;
+  Timer? _idleBootstrapTimer;
+  double? _cachedFontSize;
+  ThemeData? _cachedLightTheme;
+  ThemeData? _cachedDarkTheme;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      unawaited(AppUpdateService.checkForUpdate(context));
-      unawaited(RateAppHelper.handleAppLaunch(context));
       _setupNotificationClickChannel();
       _listenToNotificationClick();
       _checkPendingNotificationClick();
+      unawaited(_scheduleIdleBootstrap());
+    });
+  }
+
+  Future<void> _scheduleIdleBootstrap() async {
+    // Wait until Phase 2 (including OS permission dialogs) finishes completely
+    // so idle tours/update dialogs never collide with GrantPermissionsActivity.
+    await AppBootstrap.phase2Completed;
+    if (!mounted) return;
+
+    _idleBootstrapTimer?.cancel();
+    _idleBootstrapTimer = Timer(const Duration(seconds: 2), () {
+      final navContext = navigatorKey.currentContext;
+      final isResumed =
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+      if (mounted && isResumed && navContext != null && navContext.mounted) {
+        unawaited(AppBootstrap.runIdle(navContext));
+      }
     });
   }
 
   @override
   void dispose() {
+    _idleBootstrapTimer?.cancel();
     // ponytail: cancel subscription to avoid stream leak
     unawaited(_notificationClickSubscription?.cancel());
     super.dispose();
@@ -87,22 +107,28 @@ class _AppContentState extends State<AppContent> {
   void _handleDeepLink() {
     debugPrint('NotificationNav: Handling deep link');
     final quranService = getIt<QuranService>();
-    final surah = quranService.currentSurah;
+    final activeEntry = quranService.currentAyahEntry;
+    final surah = activeEntry?.surah ?? quranService.currentSurah;
     final reciter = quranService.currentReciter;
-    final ayah = quranService.audioPlayer.currentIndex != null
-        ? quranService.audioPlayer.currentIndex! + 1
-        : 1;
+    final ayah = activeEntry?.ayah ?? 1;
+    final activeRange = quranService.currentRange;
 
     debugPrint(
       'NotificationNav: Surah: $surah, Reciter: $reciter, Ayah: $ayah',
     );
 
-    if (surah != null && reciter != null) {
+    final navContext = navigatorKey.currentContext;
+    if (surah != null && reciter != null && navContext != null) {
       debugPrint('NotificationNav: Navigating to QuranView');
       unawaited(
         navigateWithTransition<void>(
-          navigatorKey.currentContext!,
-          QuranView(surahNumber: surah, reciter: reciter, currentAyah: ayah),
+          navContext,
+          QuranView(
+            surahNumber: surah,
+            reciter: reciter,
+            currentAyah: ayah,
+            range: activeRange,
+          ),
           type: TransitionType.fade,
         ),
       );
@@ -121,9 +147,16 @@ class _AppContentState extends State<AppContent> {
               splitScreenMode: true,
               builder: (context, child) {
                 final fontSize = fontSizeState.fontSize;
-                final themeFactory = AppThemeFactory(fontSize);
-                final lightTheme = themeFactory.lightTheme;
-                final darkTheme = themeFactory.darkTheme;
+                if (_cachedFontSize != fontSize ||
+                    _cachedLightTheme == null ||
+                    _cachedDarkTheme == null) {
+                  final themeFactory = AppThemeFactory(fontSize);
+                  _cachedFontSize = fontSize;
+                  _cachedLightTheme = themeFactory.lightTheme;
+                  _cachedDarkTheme = themeFactory.darkTheme;
+                }
+                final lightTheme = _cachedLightTheme!;
+                final darkTheme = _cachedDarkTheme!;
 
                 return MaterialApp(
                   themeAnimationStyle: const AnimationStyle(

@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:muslim/core/di/service_locator.dart';
 import 'package:muslim/core/utils/extensions.dart';
-import 'package:muslim/core/utils/overmark_helper.dart';
 import 'package:muslim/core/utils/responsive_helper.dart';
 import 'package:muslim/core/utils/widget_capture.dart';
 import 'package:muslim/core/widgets/custom_loading_indicator.dart';
@@ -46,11 +45,6 @@ class _NamesOfAllahContentState extends State<_NamesOfAllahContent> {
     unawaited(context.read<NamesOfAllahBloc>().getNamesOfAllah());
     _searchController.addListener(() {
       searchQueryNotifier.value = _searchController.text.trim();
-    });
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        unawaited(AppTourHelper.showNamesOfAllahTour(context));
-      }
     });
   }
 
@@ -127,15 +121,6 @@ class _NamesOfAllahContentState extends State<_NamesOfAllahContent> {
     return Scaffold(
       appBar: AppBar(
         title: Text(localizations.namesOfAllah),
-        actions: [
-          IconButton(
-            onPressed: () => unawaited(
-              AppTourHelper.showNamesOfAllahTour(context, force: true),
-            ),
-            icon: const Icon(Icons.explore_outlined),
-            tooltip: localizations.tourNamesOfAllahTitle,
-          ),
-        ],
       ),
       body: BlocBuilder<NamesOfAllahBloc, NamesOfAllahState>(
         builder: (context, state) {
@@ -145,7 +130,6 @@ class _NamesOfAllahContentState extends State<_NamesOfAllahContent> {
             return Column(
               children: [
                 Padding(
-                  key: AppTourKeys.namesSearchKey,
                   padding: EdgeInsets.symmetric(
                     horizontal: 12.toW,
                     vertical: 8.toH,

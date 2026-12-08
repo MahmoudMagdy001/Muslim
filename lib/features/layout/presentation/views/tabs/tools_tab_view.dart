@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:muslim/core/utils/extensions.dart';
 import 'package:muslim/core/utils/navigation_helper.dart';
-import 'package:muslim/core/utils/overmark_helper.dart';
 import 'package:muslim/features/hadith/presentation/views/hadith_books_view.dart';
 import 'package:muslim/features/names_of_allah/presentation/views/names_of_allah_screen.dart';
 import 'package:muslim/features/qiblah/presentation/views/qiblah_view.dart';
@@ -66,15 +65,6 @@ class ToolsTabView extends StatelessWidget {
       appBar: AppBar(
         title: Text(isArabic ? 'الخدمات الإسلامية' : 'Islamic Tools'),
         centerTitle: true,
-        actions: [
-          IconButton(
-            onPressed: () => unawaited(
-              AppTourHelper.showHomeTour(context, force: true),
-            ),
-            icon: const Icon(Icons.explore_outlined),
-            tooltip: isArabic ? 'جولة في التطبيق' : 'App Tour',
-          ),
-        ],
       ),
       body: ListView.builder(
         padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 12.h),

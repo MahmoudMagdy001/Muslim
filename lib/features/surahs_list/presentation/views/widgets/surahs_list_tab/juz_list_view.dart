@@ -12,8 +12,7 @@ class JuzListView extends StatelessWidget {
   });
 
   final List<JuzModel> juzs;
-  final Future<void> Function({required int surah, required int ayah})
-  navigateToJuz;
+  final Future<void> Function(JuzModel juz) navigateToJuz;
 
   @override
   Widget build(BuildContext context) => SliverPadding(
@@ -28,8 +27,7 @@ class JuzListView extends StatelessWidget {
         final juz = juzs[index];
         return JuzListTile(
           juz: juz,
-          onTap: () =>
-              navigateToJuz(surah: juz.startSurah, ayah: juz.startAyah),
+          onTap: () => navigateToJuz(juz),
         );
       }, childCount: juzs.length),
     ),

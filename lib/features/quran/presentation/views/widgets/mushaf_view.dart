@@ -7,6 +7,7 @@ import 'package:muslim/core/utils/format_helper.dart';
 import 'package:muslim/core/widgets/base_app_dialog.dart';
 import 'package:muslim/features/quran/data/repositories/tafsir_repository.dart';
 import 'package:muslim/features/quran/data/services/quran_service.dart';
+import 'package:muslim/features/quran/domain/entities/quran_range.dart';
 import 'package:muslim/features/quran/presentation/bloc/bookmarks/bookmarks_bloc.dart';
 import 'package:muslim/features/quran/presentation/bloc/quran_player/quran_player_bloc.dart';
 import 'package:muslim/features/quran/presentation/bloc/quran_player/quran_player_state.dart';
@@ -32,8 +33,7 @@ class MushafView extends StatefulWidget {
     required this.localizations,
     this.readerSettingsNotifier,
     this.onPartChanged,
-    this.fromPage,
-    this.toPage,
+    this.range,
     super.key,
   });
 
@@ -42,8 +42,7 @@ class MushafView extends StatefulWidget {
   final AppLocalizations localizations;
   final ValueNotifier<QuranReaderSettings>? readerSettingsNotifier;
   final void Function(int surah, int juz, int hizb)? onPartChanged;
-  final int? fromPage;
-  final int? toPage;
+  final QuranRange? range;
 
   @override
   State<MushafView> createState() => _MushafViewState();
@@ -67,15 +66,12 @@ class _MushafViewState extends State<MushafView> {
 
   // ── Helpers ────────────────────────────────────────────────────────────────
 
-  int _toIndex(int absolutePage) =>
-      widget.fromPage != null
-          ? absolutePage - widget.fromPage!
-          : absolutePage - 1;
+  int get _fromPage => widget.range?.fromPage ?? 1;
+  int get _toPage => widget.range?.toPage ?? 604;
 
-  int _maxIndex() =>
-      (widget.fromPage != null && widget.toPage != null)
-          ? widget.toPage! - widget.fromPage!
-          : 603;
+  int _toIndex(int absolutePage) => absolutePage - _fromPage;
+
+  int _maxIndex() => _toPage - _fromPage;
 
   int _currentIndex() =>
       _pageController.page?.round() ?? _pageController.initialPage;
@@ -150,16 +146,37 @@ class _MushafViewState extends State<MushafView> {
   }
 
   void _onPageChanged(int index) {
-    final pageNumber = widget.fromPage != null
-        ? widget.fromPage! + index
-        : index + 1;
+    final pageNumber = _fromPage + index;
 
     final pageData = quran.getPageData(pageNumber);
     if (pageData.isEmpty) return;
 
-    final firstVerse = pageData.first as Map<String, dynamic>;
-    final surahNum = firstVerse['surah'] as int;
-    final startAyah = firstVerse['start'] as int;
+    // Pick the first ayah on this page that is inside the active range
+    int? surahNum;
+    int? startAyah;
+    final activeRange = widget.range;
+
+    for (final raw in pageData) {
+      final row = raw as Map<String, dynamic>;
+      final s = row['surah'] as int;
+      final start = row['start'] as int;
+      final end = row['end'] as int;
+      if (activeRange == null) {
+        surahNum = s;
+        startAyah = start;
+        break;
+      }
+      for (var a = start; a <= end; a++) {
+        if (activeRange.contains(s, a)) {
+          surahNum = s;
+          startAyah = a;
+          break;
+        }
+      }
+      if (surahNum != null) break;
+    }
+
+    if (surahNum == null || startAyah == null) return;
 
     widget.onPartChanged?.call(
       surahNum,
@@ -289,9 +306,7 @@ class _MushafViewState extends State<MushafView> {
   @override
   Widget build(BuildContext context) {
     final isArabic = Localizations.localeOf(context).languageCode == 'ar';
-    final itemCount = widget.toPage != null && widget.fromPage != null
-        ? widget.toPage! - widget.fromPage! + 1
-        : 604;
+    final itemCount = _toPage - _fromPage + 1;
 
     return PageView.builder(
       controller: _pageController,
@@ -299,11 +314,10 @@ class _MushafViewState extends State<MushafView> {
       itemCount: itemCount,
       onPageChanged: _onPageChanged,
       itemBuilder: (context, index) {
-        final pageNumber = widget.fromPage != null
-            ? widget.fromPage! + index
-            : index + 1;
+        final pageNumber = _fromPage + index;
         return MushafPage(
           pageNumber: pageNumber,
+          range: widget.range,
           currentAyahNotifier: _currentAyahNotifier,
           currentSurahNotifier: _currentSurahNotifier,
           readerSettingsNotifier: widget.readerSettingsNotifier,

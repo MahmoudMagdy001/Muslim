@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:muslim/core/utils/extensions.dart';
-import 'package:muslim/core/utils/overmark_helper.dart';
 import 'package:muslim/features/layout/presentation/views/widgets/contextual_dhikr_card.dart';
 import 'package:muslim/features/layout/presentation/views/widgets/continue_reading_card.dart';
 import 'package:muslim/features/layout/presentation/views/widgets/daily_verse_card.dart';
@@ -32,11 +31,8 @@ class HomeTabView extends StatelessWidget {
             builder: (scaffoldContext) => CustomScrollView(
               slivers: [
                 // 1. Celestial Prayer Times Hero Banner
-                SliverToBoxAdapter(
-                  child: KeyedSubtree(
-                    key: AppTourKeys.prayerTimesKey,
-                    child: const PrayerTimesView(),
-                  ),
+                const SliverToBoxAdapter(
+                  child: PrayerTimesView(),
                 ),
 
                 SliverPadding(padding: EdgeInsets.only(top: 8.h)),
@@ -52,11 +48,8 @@ class HomeTabView extends StatelessWidget {
                 ),
 
                 // 4. Quick Islamic Tools Row (Qiblah, Hadith, Names, Zakat)
-                SliverToBoxAdapter(
-                  child: KeyedSubtree(
-                    key: AppTourKeys.servicesKey,
-                    child: const QuickToolsRow(),
-                  ),
+                const SliverToBoxAdapter(
+                  child: QuickToolsRow(),
                 ),
 
                 // 5. Daily Verse & Reflection Banner

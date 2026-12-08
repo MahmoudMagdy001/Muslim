@@ -1,10 +1,209 @@
+import 'package:adhan/adhan.dart';
 import 'package:awesome_notifications/awesome_notifications.dart';
-
+import 'package:awesome_notifications_schedules/awesome_notifications_schedules.dart';
 import 'package:muslim/core/utils/app_logger.dart';
+import 'package:muslim/features/prayer_times/data/services/prayer_home_widget_service.dart';
 import 'package:muslim/features/prayer_times/domain/entities/local_prayer_times.dart';
+import 'package:muslim/features/prayer_times/domain/entities/prayer_calculation_settings.dart';
 import 'package:muslim/features/prayer_times/domain/entities/prayer_notification_settings.dart';
 import 'package:muslim/features/prayer_times/domain/entities/prayer_type.dart';
+import 'package:muslim/features/prayer_times/domain/services/prayer_scheduler.dart';
 import 'package:muslim/features/prayer_times/presentation/helper/notification_constants.dart';
+import 'package:muslim/features/settings/data/services/settings_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// Awesome Notifications adapter implementing [AzanNotifier].
+class AwesomeAzanNotifier implements AzanNotifier {
+  const AwesomeAzanNotifier();
+
+  @override
+  Future<bool> isAllowed() => AwesomeNotifications().isNotificationAllowed();
+
+  @override
+  Future<void> cancelAllPrayerSchedules() async {
+    for (final key in NotificationConstants.allPrayerChannelKeys) {
+      try {
+        await AwesomeNotificationsSchedules().cancelSchedulesByChannelKey(key);
+      } on Object catch (e) {
+        logWarning('تعذر إلغاء جدول القناة $key: $e');
+      }
+    }
+    try {
+      await AwesomeNotificationsSchedules().cancelSchedule(
+        NotificationConstants.updateNotificationId,
+      );
+    } on Object catch (_) {}
+  }
+
+  @override
+  Future<void> scheduleAzan({
+    required int id,
+    required PrayerType prayer,
+    required DateTime atUtc,
+    required AzanSoundMode soundMode,
+    required bool fullScreenIntent,
+  }) async {
+    final u = atUtc.toUtc();
+    await AwesomeNotifications().createNotification(
+      content: NotificationContent(
+        id: id,
+        channelKey: soundMode.channelKey,
+        title: 'أذان ${prayer.arabicName}',
+        body: 'حان الآن موعد أذان ${prayer.arabicName}',
+        wakeUpScreen: true,
+        fullScreenIntent: fullScreenIntent,
+        category: NotificationCategory.Alarm,
+        color: NotificationConstants.prayerChannelColor,
+      ),
+      actionButtons: [
+        NotificationActionButton(
+          key: NotificationConstants.stopAzanActionKey,
+          label: 'إيقاف الأذان',
+          actionType: ActionType.DismissAction,
+        ),
+      ],
+      extensions: [
+        NotificationCalendar(
+          year: u.year,
+          month: u.month,
+          day: u.day,
+          hour: u.hour,
+          minute: u.minute,
+          second: 0,
+          timeZone: AwesomeNotifications.utcTimeZoneIdentifier,
+          allowWhileIdle: true,
+        ),
+      ],
+    );
+  }
+
+  @override
+  Future<void> scheduleRenewalSafetyNet({required DateTime atUtc}) async {
+    final u = atUtc.toUtc();
+    await AwesomeNotifications().createNotification(
+      content: NotificationContent(
+        id: NotificationConstants.updateNotificationId,
+        channelKey: NotificationConstants.prayerSilentChannelKey,
+        title: 'تجديد مواقيت الصلاة',
+        body: 'افتح التطبيق لتجديد جدول الأذان للأيام القادمة',
+        category: NotificationCategory.Reminder,
+        color: NotificationConstants.prayerChannelColor,
+      ),
+      extensions: [
+        NotificationCalendar(
+          year: u.year,
+          month: u.month,
+          day: u.day,
+          hour: u.hour,
+          minute: u.minute,
+          second: 0,
+          timeZone: AwesomeNotifications.utcTimeZoneIdentifier,
+          allowWhileIdle: true,
+          preciseAlarm: false,
+        ),
+      ],
+    );
+  }
+
+  @override
+  Future<void> scheduleTestAzan({required AzanSoundMode soundMode}) async {
+    final fireAtUtc = DateTime.now().toUtc().add(const Duration(seconds: 10));
+    await AwesomeNotifications().createNotification(
+      content: NotificationContent(
+        id: NotificationConstants.testAzanNotificationId,
+        channelKey: soundMode.channelKey,
+        title: 'اختبار الأذان',
+        body: 'تم جدولة وتشغيل الأذان بنجاح — كل الإعدادات تعمل بشكل سليم',
+        wakeUpScreen: true,
+        category: NotificationCategory.Alarm,
+        color: NotificationConstants.prayerChannelColor,
+      ),
+      actionButtons: [
+        NotificationActionButton(
+          key: NotificationConstants.stopAzanActionKey,
+          label: 'إيقاف الأذان',
+          actionType: ActionType.DismissAction,
+        ),
+      ],
+      extensions: [
+        NotificationCalendar(
+          year: fireAtUtc.year,
+          month: fireAtUtc.month,
+          day: fireAtUtc.day,
+          hour: fireAtUtc.hour,
+          minute: fireAtUtc.minute,
+          second: fireAtUtc.second,
+          timeZone: AwesomeNotifications.utcTimeZoneIdentifier,
+          allowWhileIdle: true,
+        ),
+      ],
+    );
+  }
+}
+
+class SharedPrefsPrayerScheduleStore implements PrayerScheduleStore {
+  SharedPrefsPrayerScheduleStore(this._settingsService);
+
+  final SettingsService _settingsService;
+
+  @override
+  Future<DateTime?> getScheduledUntil() => _settingsService.getScheduledUntil();
+
+  @override
+  Future<String?> getSettingsHash() =>
+      _settingsService.getScheduleSettingsHash();
+
+  @override
+  Future<int> getScheduledCount() => _settingsService.getScheduledCount();
+
+  @override
+  Future<void> saveScheduleState({
+    required DateTime scheduledUntil,
+    required String settingsHash,
+    required int count,
+  }) => _settingsService.saveScheduleState(
+    scheduledUntil: scheduledUntil,
+    settingsHash: settingsHash,
+    count: count,
+  );
+}
+
+class SharedPrefsPrayerLocationProvider implements PrayerLocationProvider {
+  const SharedPrefsPrayerLocationProvider();
+
+  static const _latKey = 'lat';
+  static const _lngKey = 'lng';
+  static const _cityKey = 'city_name';
+
+  @override
+  Future<Coordinates?> getCachedCoordinates() async {
+    final prefs = await SharedPreferences.getInstance();
+    final lat = prefs.getDouble(_latKey);
+    final lng = prefs.getDouble(_lngKey);
+    if (lat == null || lng == null) return null;
+    return Coordinates(lat, lng);
+  }
+
+  @override
+  Future<String?> getCachedCityName() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_cityKey);
+  }
+}
+
+class SettingsPrayerScheduleProvider implements PrayerScheduleSettingsProvider {
+  SettingsPrayerScheduleProvider(this._settingsService);
+
+  final SettingsService _settingsService;
+
+  @override
+  Future<PrayerCalculationSettings> getCalculationSettings() =>
+      _settingsService.getPrayerCalculationSettings();
+
+  @override
+  Future<PrayerNotificationSettings> getNotificationSettings() =>
+      _settingsService.getPrayerNotificationSettings();
+}
 
 abstract class PrayerNotificationLocalDataSource {
   Future<void> scheduleAll(
@@ -15,190 +214,49 @@ abstract class PrayerNotificationLocalDataSource {
   Future<void> cancelAll();
 }
 
+/// Delegates to [PrayerScheduler] / [AwesomeAzanNotifier] for backward compatibility.
 class PrayerNotificationLocalDataSourceImpl
     implements PrayerNotificationLocalDataSource {
-  bool _isScheduling = false;
+  PrayerNotificationLocalDataSourceImpl({
+    AzanNotifier? notifier,
+    PrayerScheduler? scheduler,
+  }) : _notifier = notifier ?? const AwesomeAzanNotifier(),
+       _scheduler = scheduler;
+
+  final AzanNotifier _notifier;
+  final PrayerScheduler? _scheduler;
 
   @override
   Future<void> scheduleAll(
     List<LocalPrayerTimes> days,
     PrayerNotificationSettings settings,
   ) async {
-    if (_isScheduling) {
-      logWarning('⚠️ جدولة الإشعارات جارية بالفعل، تم تجاهل الطلب المكرر');
-      return;
-    }
-    _isScheduling = true;
-
-    try {
-      final isAllowed = await AwesomeNotifications().isNotificationAllowed();
-      if (!isAllowed) {
-        logInfo('ℹ️ إشعارات الصلاة: التنبيهات غير مفعلة بالنظام، تم تخطي الجدولة لحين تفعيلها.');
-        return;
-      }
-
-      final now = DateTime.now();
-      await cancelAll();
-      logInfo('تم مسح أي إشعارات قديمة...');
-
-      var totalScheduled = 0;
-
-      for (final times in days) {
-        final date = times.date;
-
-        logInfo('📅 جدولة صلوات يوم: ${date.toLocal().toString().split(' ')[0]}');
-
-        for (final prayer in PrayerType.values) {
-          // Skip prayers that don't have an azan (e.g., sunrise)
-          if (!prayer.hasAzan) continue;
-
-          if (!settings.isEnabled(prayer)) {
-            logInfo(
-              '⏭️ تخطي ${prayer.arabicName} — الإشعار معطل بواسطة المستخدم',
-            );
-            continue;
-          }
-
-          final timeStr = times.timeForPrayer(prayer);
-          final prayerDateTimeObj = times.dateTimeForPrayer(prayer);
-          final scheduled = await _scheduleSinglePrayer(
-            prayer,
-            timeStr,
-            date,
-            now,
-            prayerDateTimeObj,
-          );
-          if (scheduled) totalScheduled++;
-        }
-      }
-
-      logSuccess('تم جدولة إجمالي $totalScheduled إشعار بنجاح لأيام متعددة!');
-
-      // Schedule a fallback update reminder if nothing was scheduled
-      if (totalScheduled == 0) {
-        await _scheduleUpdateNotification(now);
-      }
-    } finally {
-      _isScheduling = false;
-    }
+    final scheduler =
+        _scheduler ??
+        createDefaultPrayerScheduler(notifier: _notifier);
+    await scheduler.ensureScheduled(force: true);
   }
 
   @override
   Future<void> cancelAll() async {
-    try {
-      await AwesomeNotifications().cancelSchedulesByChannelKey(
-        NotificationConstants.prayerChannelKey,
-      );
-      logInfo('تم إلغاء جميع إشعارات الصلاة السابقة');
-    } on Object catch (e) {
-      logWarning('حدث خطأ أثناء إلغاء الإشعارات: $e');
-    }
+    await _notifier.cancelAllPrayerSchedules();
+    logInfo('تم إلغاء جميع إشعارات الصلاة السابقة');
   }
+}
 
-  Future<bool> _scheduleSinglePrayer(
-    PrayerType prayer,
-    String timeStr,
-    DateTime date,
-    DateTime now,
-    DateTime? prayerDateTimeObj,
-  ) async {
-    // Use the DateTime object if available (accurate timezone), otherwise parse from string
-    DateTime? prayerDateTime;
-    if (prayerDateTimeObj != null) {
-      prayerDateTime = prayerDateTimeObj;
-    } else {
-      prayerDateTime = _parsePrayerTime(timeStr, date);
-    }
-    if (prayerDateTime == null) return false;
-
-    if (prayerDateTime.isBefore(now)) return false;
-
-    final notificationId = _generateNotificationId(date, prayer);
-
-    await AwesomeNotifications().createNotification(
-      content: NotificationContent(
-        id: notificationId,
-        channelKey: NotificationConstants.prayerChannelKey,
-        title: 'أذان ${prayer.arabicName}',
-        body: 'حان الأن موعد أذان ${prayer.arabicName}',
-        wakeUpScreen: true,
-        category: NotificationCategory.Event,
-        color: NotificationConstants.prayerChannelColor,
-        // ponytail: Removed criticalAlert as it is configured at the channel level in v0.12.x
-      ),
-      schedule: NotificationCalendar(
-        year: prayerDateTime.year,
-        month: prayerDateTime.month,
-        day: prayerDateTime.day,
-        hour: prayerDateTime.hour,
-        minute: prayerDateTime.minute,
-        second: 0,
-        allowWhileIdle: true,
-      ),
-    );
-
-    logSuccess(
-      'تم جدولة ${prayer.arabicName} في $prayerDateTime (ID: $notificationId)',
-    );
-    return true;
-  }
-
-  Future<void> _scheduleUpdateNotification(DateTime now) async {
-    final updateTime = DateTime(
-      now.year,
-      now.month,
-      now.day + NotificationConstants.updateDelayDays,
-      NotificationConstants.updateHour,
-    );
-
-    await AwesomeNotifications().createNotification(
-      content: NotificationContent(
-        id: NotificationConstants.updateNotificationId,
-        channelKey: NotificationConstants.prayerChannelKey,
-        title: 'تحديث المواقيت',
-        body: 'يرجى فتح التطبيق لتحديث مواقيت الصلاة للأيام القادمة',
-        color: NotificationConstants.prayerChannelColor,
-      ),
-      schedule: NotificationCalendar(
-        year: updateTime.year,
-        month: updateTime.month,
-        day: updateTime.day,
-        hour: updateTime.hour,
-        minute: updateTime.minute,
-        second: 0,
-        allowWhileIdle: true,
-      ),
-    );
-  }
-
-  DateTime? _parsePrayerTime(String timeStr, DateTime date) {
-    if (timeStr == '--:--') return null;
-
-    final parts = timeStr.split(':');
-    if (parts.length != 2) return null;
-
-    final hour = int.tryParse(parts[0]);
-    final minute = int.tryParse(parts[1]);
-    if (hour == null || minute == null) return null;
-
-    // Create in local timezone to avoid DST offset issues
-    // Use date.toLocal() to ensure we're working with local timezone
-    final localDate = date.toLocal();
-    return DateTime(
-      localDate.year,
-      localDate.month,
-      localDate.day,
-      hour,
-      minute,
-    );
-  }
-
-  int _generateNotificationId(DateTime date, PrayerType prayer) {
-    final dateStr =
-        '${date.year}'
-        '${date.month.toString().padLeft(2, '0')}'
-        '${date.day.toString().padLeft(2, '0')}';
-
-    return int.parse('$dateStr${prayer.notificationIndex}');
-  }
+/// Factory that builds a ready-to-use [PrayerScheduler] (safe in background isolates).
+PrayerScheduler createDefaultPrayerScheduler({
+  SettingsService? settingsService,
+  AzanNotifier notifier = const AwesomeAzanNotifier(),
+  OnPrayerScheduleUpdated? onScheduleUpdated,
+}) {
+  final settings = settingsService ?? SettingsService();
+  return PrayerScheduler(
+    notifier: notifier,
+    store: SharedPrefsPrayerScheduleStore(settings),
+    locationProvider: const SharedPrefsPrayerLocationProvider(),
+    settingsProvider: SettingsPrayerScheduleProvider(settings),
+    onScheduleUpdated:
+        onScheduleUpdated ?? PrayerHomeWidgetService.updateFromSchedule,
+  );
 }

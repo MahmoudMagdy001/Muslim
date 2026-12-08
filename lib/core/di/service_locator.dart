@@ -1,7 +1,9 @@
 // ponytail: consolidated DI setup into a single clean file without split modules
+import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
 import 'package:http/http.dart' as http;
 import 'package:just_audio/just_audio.dart';
+import 'package:muslim/core/bootstrap/app_bootstrap.dart';
 import 'package:muslim/core/service/location_service.dart';
 import 'package:muslim/features/azkar/data/datasources/azkar_audio_data_source.dart';
 import 'package:muslim/features/azkar/data/datasources/azkar_audio_data_source_impl.dart';
@@ -28,6 +30,8 @@ import 'package:muslim/features/prayer_times/data/repositories/prayer_notificati
 import 'package:muslim/features/prayer_times/data/repositories/prayer_times_repository_impl.dart';
 import 'package:muslim/features/prayer_times/domain/repositories/prayer_notification_repository.dart';
 import 'package:muslim/features/prayer_times/domain/repositories/prayer_times_repository.dart';
+import 'package:muslim/features/prayer_times/domain/services/prayer_calculator.dart';
+import 'package:muslim/features/prayer_times/domain/services/prayer_scheduler.dart';
 import 'package:muslim/features/prayer_times/domain/usecases/calculate_next_prayer_usecase.dart';
 import 'package:muslim/features/prayer_times/presentation/bloc/prayer_times_bloc.dart';
 import 'package:muslim/features/qiblah/data/datasources/qiblah_local_data_source.dart';
@@ -58,10 +62,15 @@ import 'package:muslim/features/zakat/data/datasources/zakat_remote_data_source.
 import 'package:muslim/features/zakat/data/repositories/zakat_repository_impl.dart';
 import 'package:muslim/features/zakat/domain/repositories/zakat_repository.dart';
 import 'package:muslim/features/zakat/presentation/bloc/zakat_bloc.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 final getIt = GetIt.instance;
 
-Future<void> setupServiceLocator() async {
+Future<void> setupServiceLocator([SharedPreferences? prefs]) async {
+  if (prefs != null && !getIt.isRegistered<SharedPreferences>()) {
+    getIt.registerSingleton<SharedPreferences>(prefs);
+  }
+
   // Services & Data Sources
   getIt
     ..registerLazySingleton<http.Client>(http.Client.new)
@@ -80,8 +89,21 @@ Future<void> setupServiceLocator() async {
     ..registerLazySingleton<ZakatRemoteDataSource>(() => ZakatRemoteDataSourceImpl(client: getIt<http.Client>()))
     ..registerLazySingleton<QiblahLocalDataSource>(QiblahLocalDataSourceImpl.new)
     ..registerLazySingleton<NamesOfAllahLocalDataSource>(NamesOfAllahLocalDataSourceImpl.new)
+    ..registerLazySingleton<PrayerCalculator>(PrayerCalculator.new)
+    ..registerLazySingleton<AzanNotifier>(() => const AwesomeAzanNotifier())
+    ..registerLazySingleton<PrayerScheduler>(
+      () => createDefaultPrayerScheduler(
+        settingsService: getIt<SettingsService>(),
+        notifier: getIt<AzanNotifier>(),
+      ),
+    )
     ..registerLazySingleton<PrayerTimesLocalDataSource>(PrayerTimesLocalDataSourceImpl.new)
-    ..registerLazySingleton<PrayerNotificationLocalDataSource>(PrayerNotificationLocalDataSourceImpl.new)
+    ..registerLazySingleton<PrayerNotificationLocalDataSource>(
+      () => PrayerNotificationLocalDataSourceImpl(
+        notifier: getIt<AzanNotifier>(),
+        scheduler: getIt<PrayerScheduler>(),
+      ),
+    )
 
   // Repositories
     ..registerLazySingleton<PrayerTimesRepository>(() => PrayerTimesRepositoryImpl(dataSource: getIt<PrayerTimesLocalDataSource>()))
@@ -98,12 +120,32 @@ Future<void> setupServiceLocator() async {
   // Domain Use Cases (Calculations)
     ..registerLazySingleton<CalculateNextPrayerUseCase>(CalculateNextPrayerUseCase.new)
 
-  // Blocs
+  // Blocs (pre-seeded with persisted values when prefs is provided)
     ..registerLazySingleton<PrayerTimesBloc>(PrayerTimesBloc.new)
-    ..registerLazySingleton<ThemeBloc>(ThemeBloc.new)
-    ..registerLazySingleton<LanguageBloc>(LanguageBloc.new)
-    ..registerLazySingleton<FontSizeBloc>(FontSizeBloc.new)
-    ..registerLazySingleton<ReciterBloc>(ReciterBloc.new)
+    ..registerLazySingleton<ThemeBloc>(
+      () => ThemeBloc(
+        prefs != null
+            ? AppBootstrap.readThemeMode(prefs)
+            : ThemeMode.system,
+      ),
+    )
+    ..registerLazySingleton<LanguageBloc>(
+      () => LanguageBloc(
+        prefs != null
+            ? AppBootstrap.readLocale(prefs)
+            : const Locale(AppBootstrap.defaultLanguageCode),
+      ),
+    )
+    ..registerLazySingleton<FontSizeBloc>(
+      () => FontSizeBloc(
+        prefs != null
+            ? AppBootstrap.readFontSize(prefs)
+            : AppBootstrap.defaultFontSize,
+      ),
+    )
+    ..registerLazySingleton<ReciterBloc>(
+      () => ReciterBloc(prefs != null ? AppBootstrap.readReciter(prefs) : null),
+    )
     ..registerLazySingleton<BookmarksBloc>(BookmarksBloc.new)
     ..registerFactory<QuranPlayerBloc>(() => QuranPlayerBloc(getIt<QuranService>()))
     ..registerFactory<SurahListBloc>(SurahListBloc.new)

@@ -1,4 +1,5 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
+import 'package:muslim/features/quran/domain/entities/quran_range.dart';
 
 part 'quran_player_event.freezed.dart';
 
@@ -11,8 +12,7 @@ sealed class QuranPlayerEvent with _$QuranPlayerEvent {
   }) = QuranPlayerLoadSurah;
 
   const factory QuranPlayerEvent.loadRange({
-    required int fromPage,
-    required int toPage,
+    required QuranRange range,
     required String reciter,
     required int startSurah,
     required int startAyah,

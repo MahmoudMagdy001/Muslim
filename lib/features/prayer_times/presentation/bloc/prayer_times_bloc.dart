@@ -8,10 +8,10 @@ import 'package:muslim/features/prayer_times/domain/entities/local_prayer_times.
 import 'package:muslim/features/prayer_times/domain/entities/prayer_type.dart';
 import 'package:muslim/features/prayer_times/domain/repositories/prayer_notification_repository.dart';
 import 'package:muslim/features/prayer_times/domain/repositories/prayer_times_repository.dart';
+import 'package:muslim/features/prayer_times/domain/services/prayer_scheduler.dart';
 import 'package:muslim/features/prayer_times/domain/usecases/calculate_next_prayer_usecase.dart';
 import 'package:muslim/features/prayer_times/presentation/bloc/prayer_times_event.dart';
 import 'package:muslim/features/prayer_times/presentation/bloc/prayer_times_state.dart';
-import 'package:muslim/features/prayer_times/presentation/helper/notification_constants.dart';
 
 export 'prayer_times_event.dart';
 export 'prayer_times_state.dart';
@@ -24,12 +24,14 @@ class PrayerTimesBloc extends SafeBloc<PrayerTimesEvent, PrayerTimesState> {
     PrayerTimesRepository? prayerTimesRepository,
     PrayerNotificationRepository? prayerNotificationRepository,
     CalculateNextPrayerUseCase? calculateNextPrayerUseCase,
+    PrayerScheduler? prayerScheduler,
   }) : _prayerTimesRepo =
            prayerTimesRepository ?? getIt<PrayerTimesRepository>(),
        _notificationRepo =
            prayerNotificationRepository ?? getIt<PrayerNotificationRepository>(),
        _calculateNextPrayer =
            calculateNextPrayerUseCase ?? getIt<CalculateNextPrayerUseCase>(),
+       _scheduler = prayerScheduler ?? getIt<PrayerScheduler>(),
        super(const PrayerTimesState()) {
     on<PrayerTimesInit>(_onInit);
     on<PrayerTimesCheckInitialData>(_onCheckInitialData);
@@ -48,12 +50,14 @@ class PrayerTimesBloc extends SafeBloc<PrayerTimesEvent, PrayerTimesState> {
   final PrayerTimesRepository _prayerTimesRepo;
   final PrayerNotificationRepository _notificationRepo;
   final CalculateNextPrayerUseCase _calculateNextPrayer;
+  final PrayerScheduler _scheduler;
 
   Timer? _timer;
   Timer? _initialDelayTimer;
   Timer? _midnightTimer;
-  bool _isScheduling = false;
   bool _isFetching = false;
+  bool _pendingRefresh = false;
+  bool _pendingRefreshIsArabic = true;
 
   Future<void> _onInit(
     PrayerTimesInit event,
@@ -101,14 +105,34 @@ class PrayerTimesBloc extends SafeBloc<PrayerTimesEvent, PrayerTimesState> {
 
   Future<void> _fetchPrayerTimesInternal(
     bool isArabic,
-    Emitter<PrayerTimesState> emit,
-  ) async {
+    Emitter<PrayerTimesState> emit, {
+    bool forceReschedule = false,
+  }) async {
     if (_isFetching) {
       logInfo('ℹ️ جاري جلب مواقيت الصلاة بالفعل، تم تجاهل الطلب المكرر');
       return;
     }
     _isFetching = true;
-    emit(state.copyWith(status: RequestStatus.loading));
+
+    // Stale-While-Revalidate: show offline cached prayer times immediately
+    // on Frame 1 instead of blocking on a 3s GPS/geocoding loading skeleton.
+    if (state.localPrayerTimes == null) {
+      try {
+        final cachedCoords = await _prayerTimesRepo.getCachedCoordinates();
+        if (cachedCoords != null) {
+          final cachedTimes = await _prayerTimesRepo.getPrayerTimesForDate(
+            cachedCoords,
+            DateTime.now(),
+          );
+          _updateStateWithPrayerTimes(cachedTimes, emit);
+          _startCountdown();
+        } else {
+          emit(state.copyWith(status: RequestStatus.loading));
+        }
+      } on Object catch (_) {
+        emit(state.copyWith(status: RequestStatus.loading));
+      }
+    }
 
     if (!locationGranted) {
       locationGranted = await isLocationPermissionGranted();
@@ -119,52 +143,39 @@ class PrayerTimesBloc extends SafeBloc<PrayerTimesEvent, PrayerTimesState> {
         isArabic: isArabic,
         useLocation: locationGranted,
       );
-      await _handlePrayerTimesSuccess(times, emit);
+      await _handlePrayerTimesSuccess(
+        times,
+        emit,
+        forceReschedule: forceReschedule,
+      );
       _scheduleMidnightTimer(isArabic: isArabic);
     } on Object catch (e) {
       _handlePrayerTimesError(e.toString(), emit);
     } finally {
       _isFetching = false;
+      if (_pendingRefresh) {
+        _pendingRefresh = false;
+        safeAdd(
+          PrayerTimesEvent.refreshPrayerTimes(
+            isArabic: _pendingRefreshIsArabic,
+          ),
+        );
+      }
     }
   }
 
   Future<void> _handlePrayerTimesSuccess(
     LocalPrayerTimes times,
-    Emitter<PrayerTimesState> emit,
-  ) async {
-    await _scheduleUpcomingNotifications(times);
-    _updateStateWithPrayerTimes(times, emit);
-    _startCountdown();
-  }
-
-  Future<void> _scheduleUpcomingNotifications(LocalPrayerTimes currentTimes) async {
-    final allScheduledTimes = <LocalPrayerTimes>[currentTimes];
-
+    Emitter<PrayerTimesState> emit, {
+    bool forceReschedule = false,
+  }) async {
     try {
-      final coordinates = await _prayerTimesRepo.getCachedCoordinates();
-      if (coordinates != null) {
-        final now = DateTime.now();
-        for (var i = 1; i < NotificationConstants.scheduleDaysAhead; i++) {
-          final nextDate = now.add(Duration(days: i));
-          try {
-            final nextDayTimes = await _prayerTimesRepo.getPrayerTimesForDate(
-              coordinates,
-              nextDate,
-              cityName: currentTimes.city,
-            );
-            allScheduledTimes.add(nextDayTimes);
-          } on Object catch (_) {}
-        }
-      }
-    } on Object catch (e) {
-      logWarning('تعذر جلب أوقات الأيام القادمة في الـ Bloc: $e');
-    }
-
-    try {
-      await _notificationRepo.scheduleNotifications(allScheduledTimes);
+      await _scheduler.ensureScheduled(force: forceReschedule);
     } on Object catch (e) {
       logWarning('تعذر جدولة الإشعارات: $e');
     }
+    _updateStateWithPrayerTimes(times, emit);
+    _startCountdown();
   }
 
   void _scheduleMidnightTimer({bool isArabic = true}) {
@@ -239,21 +250,12 @@ class PrayerTimesBloc extends SafeBloc<PrayerTimesEvent, PrayerTimesState> {
         (state.timeLeft?.inSeconds != calculation.timeLeft.inSeconds);
 
     if (calculation.timeLeft.inSeconds <= 0) {
-      if (!_isScheduling) {
-        _isScheduling = true;
-        logInfo('🔄 انتهى وقت الصلاة، جاري تحديث الحساب...');
-        final isToday = currentTimes.date.day == DateTime.now().day;
-        if (!isToday) {
-          safeAdd(const PrayerTimesEvent.fetchPrayerTimes());
-          _isScheduling = false;
-        } else {
-          _updateStateWithPrayerTimes(currentTimes, emit);
-          unawaited(
-            _scheduleUpcomingNotifications(currentTimes).whenComplete(() {
-              _isScheduling = false;
-            }),
-          );
-        }
+      logInfo('🔄 انتهى وقت الصلاة، جاري تحديث الحساب...');
+      final isToday = currentTimes.date.day == DateTime.now().day;
+      if (!isToday) {
+        safeAdd(const PrayerTimesEvent.fetchPrayerTimes());
+      } else {
+        _updateStateWithPrayerTimes(currentTimes, emit);
       }
     } else if (shouldEmit) {
       emit(
@@ -300,8 +302,10 @@ class PrayerTimesBloc extends SafeBloc<PrayerTimesEvent, PrayerTimesState> {
       logWarning('تعذر حفظ إعدادات الإشعارات: $e');
     }
 
-    if (state.localPrayerTimes != null) {
-      await _scheduleUpcomingNotifications(state.localPrayerTimes!);
+    try {
+      await _scheduler.ensureScheduled(force: true);
+    } on Object catch (e) {
+      logWarning('تعذر إعادة جدولة الإشعارات: $e');
     }
   }
 
@@ -310,13 +314,24 @@ class PrayerTimesBloc extends SafeBloc<PrayerTimesEvent, PrayerTimesState> {
     Emitter<PrayerTimesState> emit,
   ) async {
     if (_isFetching) {
-      logInfo('ℹ️ جاري تحديث مواقيت الصلاة بالفعل، تم تجاهل الطلب المكرر');
+      logInfo('ℹ️ جاري تحديث مواقيت الصلاة بالفعل — سيتم إعادة التحديث فور الانتهاء');
+      _pendingRefresh = true;
+      _pendingRefreshIsArabic = event.isArabic;
       return;
     }
     logInfo('🔄 تحديث يدوي لمواعيد الصلاة...');
     locationGranted = await isLocationPermissionGranted();
+    if (!locationGranted) {
+      locationGranted = await checkLocationPermission(
+        openSettingsIfPermanentlyDenied: true,
+      );
+    }
     await _loadNotificationSettingsInternal(emit);
-    await _fetchPrayerTimesInternal(event.isArabic, emit);
+    await _fetchPrayerTimesInternal(
+      event.isArabic,
+      emit,
+      forceReschedule: true,
+    );
   }
 
   // Convenience methods

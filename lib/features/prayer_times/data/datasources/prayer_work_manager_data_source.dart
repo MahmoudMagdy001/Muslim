@@ -1,20 +1,22 @@
 import 'dart:math';
 
+import 'package:adhan/adhan.dart';
 import 'package:awesome_notifications/awesome_notifications.dart';
+import 'package:awesome_notifications_schedules/awesome_notifications_schedules.dart';
 import 'package:flutter/material.dart';
-import 'package:muslim/core/service/location_service.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:muslim/core/service/periodic_reminder_channel_factory.dart';
 import 'package:muslim/core/service/periodic_reminder_constants.dart';
 import 'package:muslim/core/utils/app_logger.dart';
 import 'package:muslim/features/prayer_times/data/datasources/prayer_notification_local_data_source.dart';
-import 'package:muslim/features/prayer_times/data/datasources/prayer_times_local_data_source.dart';
-import 'package:muslim/features/prayer_times/domain/entities/local_prayer_times.dart';
+import 'package:muslim/features/prayer_times/domain/services/prayer_calculator.dart';
 import 'package:muslim/features/prayer_times/presentation/helper/notification_channel_factory.dart';
 import 'package:muslim/features/prayer_times/presentation/helper/notification_constants.dart';
 import 'package:muslim/features/settings/data/services/settings_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workmanager/workmanager.dart';
 
-/// WorkManager callback dispatcher for background prayer time updates.
+/// WorkManager callback dispatcher for background prayer time & reminder updates.
 @pragma('vm:entry-point')
 void callbackDispatcher() {
   Workmanager().executeTask((task, inputData) async {
@@ -23,60 +25,37 @@ void callbackDispatcher() {
     final now = DateTime.now();
     logInfo('🎯 WorkManager task started! Task: $task - Time: $now');
 
-    // Route to appropriate handler based on task name
     if (task == PeriodicReminderConstants.workManagerTaskName) {
       return _handlePeriodicReminderTask();
-    } else {
-      return _handlePrayerTimesTask();
     }
+    return _handlePrayerTimesTask();
   });
 }
 
 Future<bool> _handlePrayerTimesTask() async {
-  // Initialize notifications in the background isolate
-  await AwesomeNotifications().initialize(
-    NotificationConstants.notificationIcon,
-    [createPrayerChannel()],
-  );
-
-  final now = DateTime.now();
-  logInfo(
-    '🕒 Timezone initialized: ${now.timeZoneName}, offset: ${now.timeZoneOffset}',
-  );
-
   try {
-    final settingsService = SettingsService();
-    final locationService = LocationService();
-    final prayerDataSource = PrayerTimesLocalDataSourceImpl(
-      settingsService: settingsService,
-      locationService: locationService,
+    // Initialize v2 prayer channels in the background isolate
+    await AwesomeNotifications().initialize(
+      NotificationConstants.notificationIcon,
+      createPrayerChannels(),
     );
-    final notificationDataSource = PrayerNotificationLocalDataSourceImpl();
+    await removeLegacyPrayerChannel();
 
-    // Load per-prayer settings
-    final settings = await settingsService.getPrayerNotificationSettings();
+    final settingsService = SettingsService();
 
-    final cachedCoords = await prayerDataSource.getCachedCoordinates();
-    if (cachedCoords == null) {
-      logWarning('لا توجد إحداثيات محفوظة، لا يمكن جدولة الصلاة');
-      return false;
+    // Best-effort cached/last-known position check (no background location permission needed)
+    var movedSignificantly = false;
+    if (await settingsService.getAutoLocationEnabled()) {
+      movedSignificantly = await _tryRefreshLastKnownCoordinates();
     }
 
-    final upcomingDaysTimes = <LocalPrayerTimes>[];
-
-    for (var i = 0; i < NotificationConstants.scheduleDaysAhead; i++) {
-      final date = now.add(Duration(days: i));
-      final times = await prayerDataSource.getPrayerTimesForDate(
-        cachedCoords,
-        date,
-      );
-      upcomingDaysTimes.add(times);
-    }
-
-    await notificationDataSource.scheduleAll(upcomingDaysTimes, settings);
-
+    final scheduler = createDefaultPrayerScheduler(
+      settingsService: settingsService,
+    );
+    final report = await scheduler.ensureScheduled(force: movedSignificantly);
     logSuccess(
-      'تمت جدولة مواقيت الصلاة لـ ${NotificationConstants.scheduleDaysAhead} أيام بنجاح في الخلفية - ${DateTime.now()}',
+      '✅ WorkManager prayer task finished: ${report.outcome.name} '
+      '(count=${report.scheduledCount}, until=${report.scheduledUntil})',
     );
     return true;
   } on Object catch (e, s) {
@@ -85,12 +64,41 @@ Future<bool> _handlePrayerTimesTask() async {
   }
 }
 
+Future<bool> _tryRefreshLastKnownCoordinates() async {
+  try {
+    final lastKnown = await Geolocator.getLastKnownPosition();
+    if (lastKnown == null) return false;
+
+    final prefs = await SharedPreferences.getInstance();
+    final oldLat = prefs.getDouble('lat');
+    final oldLng = prefs.getDouble('lng');
+    final newCoords = Coordinates(lastKnown.latitude, lastKnown.longitude);
+
+    if (oldLat == null || oldLng == null) {
+      await prefs.setDouble('lat', newCoords.latitude);
+      await prefs.setDouble('lng', newCoords.longitude);
+      return true;
+    }
+
+    final distanceKm = PrayerCalculator.distanceKm(
+      Coordinates(oldLat, oldLng),
+      newCoords,
+    );
+    if (distanceKm >= NotificationConstants.travelThresholdKm) {
+      await prefs.setDouble('lat', newCoords.latitude);
+      await prefs.setDouble('lng', newCoords.longitude);
+      logInfo('✈️ تم رصد انتقال مسافة ${distanceKm.toStringAsFixed(1)} كم في الخلفية');
+      return true;
+    }
+  } on Object catch (_) {}
+  return false;
+}
+
 Future<bool> _handlePeriodicReminderTask() async {
   final now = DateTime.now();
   logInfo('🔄 Periodic Reminder WorkManager started! Time: $now');
 
   try {
-    // Initialize notifications in the background isolate
     await AwesomeNotifications().initialize(
       PeriodicReminderConstants.notificationIcon,
       [createPeriodicReminderChannel()],
@@ -102,16 +110,24 @@ Future<bool> _handlePeriodicReminderTask() async {
 
     if (!isEnabled) {
       logInfo('🚫 Periodic reminders disabled, cancelling any existing');
-      await AwesomeNotifications().cancelSchedule(
+      await AwesomeNotificationsSchedules().cancelSchedule(
         PeriodicReminderConstants.periodicReminderNotificationId,
       );
       return true;
     }
 
-    // Cancel existing and reschedule with native interval
-    await AwesomeNotifications().cancelSchedule(
-      PeriodicReminderConstants.periodicReminderNotificationId,
+    // Only reschedule if not already scheduled — avoids resetting timers > 15 min
+    final existing = await AwesomeNotificationsSchedules()
+        .listScheduledNotifications();
+    final alreadyScheduled = existing.any(
+      (s) =>
+          s.content?.id ==
+          PeriodicReminderConstants.periodicReminderNotificationId,
     );
+    if (alreadyScheduled) {
+      logInfo('✅ Periodic reminder already scheduled, skipping reset');
+      return true;
+    }
 
     final random = Random();
     const messages = PeriodicReminderConstants.reminderMessages;
@@ -126,15 +142,18 @@ Future<bool> _handlePeriodicReminderTask() async {
         category: NotificationCategory.Reminder,
         color: PeriodicReminderConstants.reminderChannelColor,
       ),
-      schedule: NotificationInterval(
-        interval: Duration(minutes: intervalMinutes),
-        allowWhileIdle: true,
-        timeZone: await AwesomeNotifications().getLocalTimeZoneIdentifier(),
-      ),
+      extensions: [
+        NotificationInterval(
+          interval: Duration(minutes: intervalMinutes),
+          repeats: true,
+          allowWhileIdle: true,
+          timeZone: await AwesomeNotifications().getLocalTimeZoneIdentifier(),
+        ),
+      ],
     );
 
     logSuccess(
-      '✅ Periodic reminder rescheduled: every $intervalMinutes minutes',
+      '✅ Periodic reminder scheduled: every $intervalMinutes minutes',
     );
     return true;
   } on Object catch (e, s) {

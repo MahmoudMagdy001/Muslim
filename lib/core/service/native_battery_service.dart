@@ -34,6 +34,26 @@ abstract final class NativeBatteryService {
       debugPrint('⚠️ requestIgnoreBatteryOptimizations error: $e');
     }
   }
+
+  /// Returns the Android device manufacturer (e.g. 'Xiaomi', 'samsung'), or ''.
+  static Future<String> getManufacturer() async {
+    if (!defaultTargetPlatform.isAndroid) return '';
+    try {
+      return await _channel.invokeMethod<String>('getManufacturer') ?? '';
+    } on PlatformException catch (_) {
+      return '';
+    }
+  }
+
+  /// Opens the OEM autostart/background management screen with fallback to App Details.
+  static Future<void> openAutoStartSettings() async {
+    if (!defaultTargetPlatform.isAndroid) return;
+    try {
+      await _channel.invokeMethod<void>('openAutoStartSettings');
+    } on PlatformException catch (e) {
+      debugPrint('⚠️ openAutoStartSettings error: $e');
+    }
+  }
 }
 
 extension on TargetPlatform {

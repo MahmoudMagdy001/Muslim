@@ -1,9 +1,6 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:muslim/core/utils/extensions.dart';
-import 'package:muslim/core/utils/overmark_helper.dart';
 import 'package:muslim/features/azkar/presentation/views/azkar_view.dart';
 import 'package:muslim/features/sebha/presentation/views/sebha_view.dart';
 
@@ -21,15 +18,6 @@ class DhikrTabView extends StatelessWidget {
         appBar: AppBar(
           title: Text(isArabic ? 'الأذكار والتسبيح' : 'Dhikr & Tasbih'),
           centerTitle: true,
-          actions: [
-            IconButton(
-              onPressed: () => unawaited(
-                AppTourHelper.showAzkarTour(context, force: true),
-              ),
-              icon: const Icon(Icons.explore_outlined),
-              tooltip: isArabic ? 'جولة الأذكار' : 'Dhikr Tour',
-            ),
-          ],
           bottom: TabBar(
             indicatorColor: colors.secondary,
             indicatorWeight: 3,

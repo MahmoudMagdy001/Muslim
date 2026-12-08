@@ -16,11 +16,11 @@ dependencies:
   http: ^1.6.0
   shared_preferences: ^2.5.5
   google_fonts: ^9.0.0
-  awesome_notifications: ^0.12.1
+  awesome_notifications: ^1.0.0
   just_audio_background: ^0.0.1-beta.17
   audio_service: ^0.18.18
   permission_handler: ^13.0.2
-  flutter_qiblah: ^3.2.0
+  flutter_compass_v2: ^1.0.3
   flutter_bloc: ^9.1.1
   geolocator: ^14.0.2
   adhan: ^2.0.0+1
@@ -42,8 +42,15 @@ dependencies:
   fpdart: ^1.1.1
   freezed_annotation: 3.1.0
   rxdart: ^0.28.0
-  upgrader: ^13.0.0
-  overmark: ^0.2.0
+  upgrader: ^14.0.0
+  awesome_notifications_schedules: ^1.0.0
+  home_widget: ^0.10.0
+
+dependency_overrides:
+  # Workaround for multi-engine Pigeon JNI bug in shared_preferences_android 2.5.x
+  # where detaching a background engine (WorkManager / AudioService) clears the
+  # global SharedPreferencesApiRegistrar with register(null).
+  shared_preferences_android: ">=2.4.0 <2.5.0"
 
 dev_dependencies:
   flutter_test:
@@ -52,8 +59,8 @@ dev_dependencies:
     sdk: flutter
   flutter_lints: ^6.0.0
   flutter_launcher_icons: ^0.14.4
-  build_runner: 2.16.1
-  freezed: 4.0.2
+  build_runner: ^2.17.1
+  freezed: ^4.0.3
 
 flutter:
   uses-material-design: true

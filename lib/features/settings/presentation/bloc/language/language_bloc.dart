@@ -25,6 +25,7 @@ class LanguageBloc extends SafeBloc<LanguageEvent, LanguageState> {
     LanguageChangeLanguage event,
     Emitter<LanguageState> emit,
   ) async {
+    if (event.newLocale == state.locale) return;
     emit(LanguageState(event.newLocale));
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_key, event.newLocale.languageCode);

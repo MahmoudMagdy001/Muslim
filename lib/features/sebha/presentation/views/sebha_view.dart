@@ -5,7 +5,6 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 import 'package:muslim/core/di/service_locator.dart';
 import 'package:muslim/core/utils/extensions.dart';
-import 'package:muslim/core/utils/overmark_helper.dart';
 import 'package:muslim/core/widgets/base_app_dialog.dart';
 import 'package:muslim/core/widgets/custom_modal_sheet.dart';
 import 'package:muslim/features/sebha/domain/entities/zikr_entity.dart';
@@ -25,16 +24,6 @@ class SebhaView extends StatefulWidget {
 }
 
 class _SebhaViewState extends State<SebhaView> {
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        unawaited(AppTourHelper.showSebhaTour(context));
-      }
-    });
-  }
-
   @override
   Widget build(BuildContext context) => BlocProvider(
     create: (_) {
@@ -70,14 +59,6 @@ class _SebhaViewState extends State<SebhaView> {
                 elevation: 0,
                 actions: [
                   IconButton(
-                    onPressed: () => unawaited(
-                      AppTourHelper.showSebhaTour(context, force: true),
-                    ),
-                    icon: const Icon(Icons.explore_outlined, color: Colors.white),
-                    tooltip: l10n.tourSebhaTitle,
-                  ),
-                  IconButton(
-                    key: AppTourKeys.sebhaAddKey,
                     onPressed: () => _showAddCustomZikrDialog(context),
                     icon: const Icon(Icons.add_rounded, color: Colors.white),
                   ),
@@ -152,7 +133,6 @@ class _SebhaViewState extends State<SebhaView> {
                       goal: state.customGoal,
                     ),
                     builder: (context, data) => SebhaButton(
-                      key: AppTourKeys.sebhaButtonKey,
                       onPressed: context.read<SebhaBloc>().increment,
                       counter: data.counter,
                       goal: data.goal,

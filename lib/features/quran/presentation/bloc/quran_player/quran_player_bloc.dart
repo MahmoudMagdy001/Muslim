@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:muslim/core/bloc/safe_bloc.dart';
 
 import 'package:muslim/features/quran/data/services/quran_service.dart';
+import 'package:muslim/features/quran/domain/entities/quran_range.dart';
 import 'package:muslim/features/quran/presentation/bloc/quran_player/quran_player_event.dart';
 import 'package:muslim/features/quran/presentation/bloc/quran_player/quran_player_state.dart';
 
@@ -12,10 +13,12 @@ class QuranPlayerBloc extends SafeBloc<QuranPlayerEvent, QuranPlayerState> {
   QuranPlayerBloc(this._quranService, {int? initialSurah})
     : super(
         QuranPlayerState(
-          currentSurah: _quranService.currentSurah ?? initialSurah,
-          currentAyah: _quranService.audioPlayer.currentIndex != null
-              ? _quranService.audioPlayer.currentIndex! + 1
-              : null,
+          currentSurah:
+              _quranService.currentAyahEntry?.surah ??
+              _quranService.currentSurah ??
+              initialSurah,
+          currentAyah: _quranService.currentAyahEntry?.ayah,
+          activeRange: _quranService.currentRange,
           isPlaying: _quranService.isQuranPlaying,
           currentPosition: _quranService.audioPlayer.position,
           totalDuration: _quranService.audioPlayer.duration ?? Duration.zero,
@@ -39,7 +42,6 @@ class QuranPlayerBloc extends SafeBloc<QuranPlayerEvent, QuranPlayerState> {
 
   final QuranService _quranService;
   final List<StreamSubscription<dynamic>> _subscriptions = [];
-  bool _isRangeMode = false;
 
   void _initializeListeners() {
     _subscriptions.add(
@@ -117,73 +119,69 @@ class QuranPlayerBloc extends SafeBloc<QuranPlayerEvent, QuranPlayerState> {
     QuranPlayerCurrentIndexChanged event,
     Emitter<QuranPlayerState> emit,
   ) {
-    if (_isRangeMode) {
-      final entry = _quranService.getAyahAtIndex(event.index);
-      if (entry != null) {
-        emit(
-          state.copyWith(
-            currentSurah: entry.surah,
-            currentAyah: entry.ayah,
-          ),
-        );
-      }
-    } else {
-      final currentAyah = event.index + 1;
-      emit(state.copyWith(currentAyah: currentAyah));
+    final entry = _quranService.getAyahAtIndex(event.index);
+    if (entry != null) {
+      emit(
+        state.copyWith(
+          currentSurah: entry.surah,
+          currentAyah: entry.ayah,
+        ),
+      );
     }
   }
 
   Future<void> _onLoadSurah(
     QuranPlayerLoadSurah event,
     Emitter<QuranPlayerState> emit,
-  ) async {
-    _isRangeMode = false;
-    try {
-      await _quranService.prepareSurahPlaylist(
-        surahNumber: event.surah,
-        reciter: event.reciter,
-      );
-
-      final targetIndex = event.startAyah - 1;
-      final isAlreadyAtTarget =
-          _quranService.currentSurah == event.surah &&
-          _quranService.audioPlayer.currentIndex == targetIndex;
-
-      if (event.startAyah > 1 && !isAlreadyAtTarget) {
-        await _quranService.seek(Duration.zero, index: targetIndex);
-      }
-    } on Object catch (_) {}
-    emit(state.copyWith(currentSurah: event.surah, currentAyah: event.startAyah));
-  }
+  ) => _loadRangeInternal(
+    range: QuranRange.surah(event.surah),
+    reciter: event.reciter,
+    startSurah: event.surah,
+    startAyah: event.startAyah,
+    emit: emit,
+  );
 
   Future<void> _onLoadRange(
     QuranPlayerLoadRange event,
     Emitter<QuranPlayerState> emit,
-  ) async {
-    _isRangeMode = true;
+  ) => _loadRangeInternal(
+    range: event.range,
+    reciter: event.reciter,
+    startSurah: event.startSurah,
+    startAyah: event.startAyah,
+    emit: emit,
+  );
+
+  Future<void> _loadRangeInternal({
+    required QuranRange range,
+    required String reciter,
+    required int startSurah,
+    required int startAyah,
+    required Emitter<QuranPlayerState> emit,
+  }) async {
     try {
       await _quranService.prepareRangePlaylist(
-        fromPage: event.fromPage,
-        toPage: event.toPage,
-        reciter: event.reciter,
+        range: range,
+        reciter: reciter,
       );
 
-      var targetIndex = 0;
-      for (var i = 0; ; i++) {
-        final entry = _quranService.getAyahAtIndex(i);
-        if (entry == null) break;
-        if (entry.surah == event.startSurah && entry.ayah == event.startAyah) {
-          targetIndex = i;
-          break;
-        }
-      }
+      final targetIndex = _quranService.indexOfAyah(startSurah, startAyah);
+      final isAlreadyAtTarget =
+          _quranService.currentRangeKey == range.key &&
+          _quranService.audioPlayer.currentIndex == targetIndex;
 
-      if (targetIndex > 0) {
+      if (targetIndex >= 0 && !isAlreadyAtTarget) {
         await _quranService.seek(Duration.zero, index: targetIndex);
       }
     } on Object catch (_) {}
 
-    emit(state.copyWith(currentSurah: event.startSurah, currentAyah: event.startAyah));
+    emit(
+      state.copyWith(
+        currentSurah: startSurah,
+        currentAyah: startAyah,
+        activeRange: range,
+      ),
+    );
   }
 
   Future<void> _onPlay(
@@ -223,19 +221,12 @@ class QuranPlayerBloc extends SafeBloc<QuranPlayerEvent, QuranPlayerState> {
     Emitter<QuranPlayerState> emit,
   ) async {
     try {
-      if (_isRangeMode) {
-        for (var i = 0; ; i++) {
-          final entry = _quranService.getAyahAtIndex(i);
-          if (entry == null) break;
-          if (entry.surah == event.surah && entry.ayah == event.ayah) {
-            await _quranService.seek(Duration.zero, index: i);
-            emit(state.copyWith(currentSurah: event.surah, currentAyah: event.ayah));
-            return;
-          }
-        }
-      } else {
-        await _quranService.seek(Duration.zero, index: event.ayah - 1);
-        emit(state.copyWith(currentSurah: event.surah, currentAyah: event.ayah));
+      final targetIndex = _quranService.indexOfAyah(event.surah, event.ayah);
+      if (targetIndex >= 0) {
+        await _quranService.seek(Duration.zero, index: targetIndex);
+        emit(
+          state.copyWith(currentSurah: event.surah, currentAyah: event.ayah),
+        );
       }
     } on Object catch (_) {}
   }
@@ -263,21 +254,18 @@ class QuranPlayerBloc extends SafeBloc<QuranPlayerEvent, QuranPlayerState> {
       safeAdd(QuranPlayerEvent.loadSurah(surah: surah, reciter: reciter, startAyah: startAyah));
 
   Future<void> loadRange({
-    required int fromPage,
-    required int toPage,
+    required QuranRange range,
     required String reciter,
     required int startSurah,
     required int startAyah,
-  }) async =>
-      safeAdd(
-        QuranPlayerEvent.loadRange(
-          fromPage: fromPage,
-          toPage: toPage,
-          reciter: reciter,
-          startSurah: startSurah,
-          startAyah: startAyah,
-        ),
-      );
+  }) async => safeAdd(
+    QuranPlayerEvent.loadRange(
+      range: range,
+      reciter: reciter,
+      startSurah: startSurah,
+      startAyah: startAyah,
+    ),
+  );
 
   Future<void> play() async => safeAdd(const QuranPlayerEvent.play());
   Future<void> pause() async => safeAdd(const QuranPlayerEvent.pause());
